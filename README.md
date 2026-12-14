@@ -6,8 +6,10 @@ A tiny neon aquarium drawn entirely with ASCII characters. The whole game is one
 
 ## How to play
 
-- **Tap the water** to drop food there
-- `.*.*.` — sprinkle food at the surface
+- `.*.*.` — feeding mode on/off. When it's on (lit up), tapping the water drops food there
+- **Tap a fish** (feeding mode off) to pet it: it shows a `<3` and cheers up. Tap it three times quickly and it gets tickled and wriggles away; shy fish dart off
+- **Tap empty water** (feeding mode off) to get the fish's attention: curious ones come to look
+- **Press and hold, or drag**, to lead the fish with your finger: curious, calm and social fish follow if they aren't hungry, shy ones keep away
 - `+ ><>` — opens a row of ASCII buttons to choose what to add: a regular fish, or a pair of any race
 - `+ ~(_>` — add a shrimp (shrimp clean up food that sinks to the floor)
 - **Tap a pest** to remove it
@@ -97,8 +99,10 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 
 ## 玩法
 
-- **撳水面**：喺嗰個位落飼料
-- `.*.*.`：喺水面隨機灑飼料
+- `.*.*.`：餵魚模式開關。開咗（亮起）嗰陣，撳水面就喺嗰度落飼料
+- **撳魚**（餵魚模式閂咗）：摸魚，佢會彈 `<3`、心情變好；快快撳三下就係搔癢，佢會扭兩扭游走；膽細嘅會逃走
+- **撳空水位**（餵魚模式閂咗）：吸引注意，好奇嘅魚會游埋嚟睇
+- **撳住或者拖動**：手指引路，唔肚餓嘅好奇、平常、埋堆魚會跟住你手指，膽細嘅會避開
 - `+ ><>`：打開一行 ASCII 掣，揀要加普通魚，定係一對某個種族
 - `+ ~(_>`：加一隻蝦（蝦會食沉咗底嘅飼料）
 - **撳中害蟲**：捉走佢

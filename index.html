@@ -38,7 +38,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   <div id="tank"><canvas id="cv"></canvas><div id="grab"></div></div>
   <div id="picker" hidden></div>
   <div id="ctl">
-    <button id="feed" style="--c:#ffe600" aria-label="餵魚">.*.*.</button>
+    <button id="feed" style="--c:#ffe600" aria-label="餵魚模式" aria-pressed="false">.*.*.</button>
     <button id="add" style="--c:#29f3ff" aria-label="揀魚加入" aria-expanded="false">+ ><></button>
     <button id="addShrimp" style="--c:#ff8a3d" aria-label="加蝦">+ ~(_></button>
     <button id="sexBtn" style="--c:#ff2bd6" aria-label="標性別" aria-pressed="false">♂ ♀</button>
@@ -202,6 +202,7 @@ class Fish{
     const low=K.floorFood?floor+.5:floor-.5;  // Sacabambaspis 沉底嘅飼料都食
     if(this.face>0)this.face-=k;
     if(this.puff>0){this.puff-=k;sp*=.15}
+    if(this.happyT>0)this.happyT-=k;
     // 海馬：公海馬喺育兒袋孵卵，夠鐘就放魚苗出嚟
     if(this.pouch&&(this.pouch.t-=k)<=0){const b=this.pouch.babies;this.pouch=null;return{ev:'birth',babies:b}}
     if(this.mood()<0)sp*=.75;
@@ -280,6 +281,7 @@ class Fish{
   mood(){
     if(this.dead||this.stage==='egg')return 0;
     if(this.hunger>HUNGRY||this.stage==='old')return -1;
+    if(this.happyT>0)return 1;  // 啱啱俾你摸過
     return this.hunger<HUNGRY*.4&&fishes.length<TOTAL_MAX*.9?1:0;
   }
   drawY(){return this.dead||this.stage==='egg'?this.y:this.y+Math.sin(this.ph+tick*.05)*((KINDS[this.kind]||{}).bob||.22)}
@@ -396,7 +398,9 @@ freshTank();
 
 // 每粒飼料有自己嘅跌落速度、飄動幅度同節奏，所以會散開跌
 function drop(x,y,n=3){for(let i=0;i<n;i++)food.push({x:clamp(Math.round(x+rnd(-2,2)),1,cols-2),y,t:0,vy:FOOD_FALL*rnd(...FOOD_FALL_RANGE),sway:rnd(.005,.02),ph:rnd(0,6.3)})}
-$('feed').addEventListener('click',()=>drop(rnd(2,cols-3),1,5));
+// 餵魚模式開關：開咗嗰陣撳水面就落飼料；閂咗就可以摸魚
+let feedMode=false;const feedBtn=$('feed');
+feedBtn.addEventListener('click',()=>{feedMode=!feedMode;feedBtn.setAttribute('aria-pressed',feedMode);if(feedMode)drop(rnd(2,cols-3),1,5)});
 // 揀魚：撳「+ ><>」開一行 ASCII 掣，揀要加乜嘢魚（種族會一對加入）
 const PICK=[['fish','><>','#29f3ff','普通魚'],['saca','[°▽°]',null,'Sacabambaspis'],['puffer','(::°)>',null,'河豚'],
   ['eel','~~~°>',null,'鰻魚'],['lantern','*<°>',null,'燈籠魚'],['seahorse','(°>~',null,'海馬'],['angel','<|°>','#ffffff','神仙魚'],['goldfish','}}<°>',null,'金魚']];
@@ -420,24 +424,78 @@ const clockBtn=$('clockBtn');
 function showClockMode(){clockBtn.textContent=clockMode===24?'24:00':clockMode===12?'12:00':'--:--';clockBtn.setAttribute('aria-label',clockMode?'背景時鐘：'+clockMode+' 小時制':'背景時鐘：收埋')}
 clockBtn.addEventListener('click',()=>{clockMode=clockMode===24?12:clockMode===12?0:24;showClockMode()});
 $('sexBtn').addEventListener('click',e=>{showSex=!showSex;e.currentTarget.setAttribute('aria-pressed',showSex)});
-cv.addEventListener('pointerdown',e=>{
-  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/cw,y=(e.clientY-r.top)/lh;
-  if(!picker.hidden)togglePicker(false);
-  // 撳中害蟲就捉走佢，唔會落飼料
-  const hit=pests.find(p=>x>=p.x-1&&x<=p.x+(p.type==='hydra'?2:5)&&Math.abs(y-p.y-.5)<1.4);
-  if(hit){pests.splice(pests.indexOf(hit),1);pop('*',hit.x,hit.y-1,'#fff');pop('+',hit.x+1,hit.y-1.5,'#39ff6a');return}
-  if(y>=rows-3)return;
-  drop(x,Math.max(1,y));
+// ---- 撳水面：害蟲 > 餵魚模式落飼料 > 摸魚 > 吸引注意；撳住或者拖動就係手指引路 ----
+let press=null,guide=null;
+const toCell=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/cw,y:(e.clientY-r.top)/lh}};
+function fishAt(x,y){  // 撳中邊條魚（範圍四邊放大一格，手機易撳啲）
+  let best=null,bd=9;
+  for(const f of fishes){
+    if(f.dead||f.stage==='egg')continue;
+    const L=f.vlen(),R=f.rows().length,m=f.mid(),fy=f.drawY();
+    if(x<f.x-1||x>f.x+L+1||y<fy-m-1||y>fy+(R-m)+1)continue;
+    const d=Math.hypot(f.x+L/2-x,fy+.5-y);if(d<bd){bd=d;best=f}
+  }
+  return best;
+}
+function attention(x,y){  // 撳咗水面：附近嘅魚有反應
   st.fav=st.fav?{x:st.fav.x*.85+x*.15,y:st.fav.y*.85+Math.max(2,y)*.15}:{x,y:Math.max(2,y)};
   for(const f of fishes){
     if(f.dead||f.stage==='egg')continue;
     const d=Math.hypot(f.x+f.vlen()/2-x,f.y-y);
     if(f.kind==='saca'&&d<15&&!f.target)f.face=rnd(60,100);
-    if(f.kind==='puffer'&&d<12&&f.puff<=0){f.puff=rnd(90,140);pop('!',f.head(),f.y-1,'#fff')}  // 河豚嚇親會脹
+    if(f.kind==='puffer'&&d<12&&f.puff<=0){f.puff=rnd(90,140);pop('!',f.head(),f.y-1,'#fff')}
     if(f.pers==='curious'&&d<20)f.goal={x,y,t:90,flee:false};
     if(f.pers==='shy'&&d<12){f.goal={x,y,t:60,flee:true};pop('!',f.head(),f.y-1,'#fff')}
   }
+}
+function petFish(f){
+  const now=performance.now();f.pets=(f.pets||[]).filter(t=>now-t<2000);f.pets.push(now);
+  if(f.pets.length>=3){  // 連撳幾下：搔癢，扭兩扭游走
+    f.pets=[];f.goal={x:f.x+f.vlen()/2,y:f.y,t:50,flee:true};pop('~',f.head(),f.y-1,'#29f3ff');pop('~',f.x,f.y-1,'#29f3ff');return;
+  }
+  if(f.pers==='shy'){f.goal={x:f.x,y:f.y,t:45,flee:true};pop('!',f.head(),f.y-1,'#fff');f.happyT=600;return}
+  if(f.kind==='puffer'&&f.puff<=0)f.puff=rnd(60,90);
+  if(f.kind==='saca')f.face=rnd(60,100);
+  f.happyT=1500;f.glide=rnd(30,60);pop('<3',f.head(),f.y-1,'#ff2bd6');
+}
+cv.addEventListener('pointerdown',e=>{
+  if(!picker.hidden)togglePicker(false);
+  const p=toCell(e);
+  // 撳中害蟲就捉走佢
+  const hit=pests.find(q=>p.x>=q.x-1&&p.x<=q.x+(q.type==='hydra'?2:5)&&Math.abs(p.y-q.y-.5)<1.4);
+  if(hit){pests.splice(pests.indexOf(hit),1);pop('*',hit.x,hit.y-1,'#fff');pop('+',hit.x+1,hit.y-1.5,'#39ff6a');press=null;return}
+  press={x:p.x,y:p.y,sx:e.clientX,sy:e.clientY,t:performance.now()};
+  try{cv.setPointerCapture(e.pointerId)}catch(_){}
 });
+cv.addEventListener('pointermove',e=>{
+  if(!press)return;
+  const p=toCell(e);
+  if(!guide&&(Math.hypot(e.clientX-press.sx,e.clientY-press.sy)>8||performance.now()-press.t>250))guide={x:p.x,y:p.y};
+  if(guide){guide.x=p.x;guide.y=clamp(p.y,1,floorY()-1)}
+});
+const endPress=e=>{
+  if(!press)return;
+  const p=press;press=null;
+  if(guide){guide=null;return}
+  if(performance.now()-p.t>250)return;
+  if(p.y>=rows-3)return;
+  if(feedMode){drop(p.x,Math.max(1,p.y));attention(p.x,p.y);return}
+  const f=fishAt(p.x,p.y);
+  if(f)petFish(f);else{attention(p.x,p.y);pop('°',p.x,p.y,'#29f3ff')}
+};
+cv.addEventListener('pointerup',endPress);
+cv.addEventListener('pointercancel',()=>{press=null;guide=null});
+// 撳住唔放（冇郁）都會變手指引路
+setInterval(()=>{if(press&&!guide&&performance.now()-press.t>250)guide={x:press.x,y:clamp(press.y,1,floorY()-1)}},60);
+function updateGuide(){  // 手指引路：唔肚餓嘅好奇、平常、埋堆魚跟住手指，膽細嘅避開
+  if(!guide)return;
+  for(const f of fishes){
+    if(f.dead||f.stage==='egg'||f.target)continue;
+    const d=Math.hypot(f.x+f.vlen()/2-guide.x,f.y-guide.y);
+    if(f.pers==='shy'){if(d<8)f.goal={x:guide.x,y:guide.y,t:20,flee:true};continue}
+    if(f.hunger<HUNGRY*.6&&d<22)f.goal={x:guide.x,y:guide.y+rnd(-1,1),t:20,flee:false};
+  }
+}
 
 function breed(mom){
   const race=!!KINDS[mom.kind];  // 種族魚少，公魚唔使食飽都得
@@ -511,6 +569,7 @@ function step(k){
   // 蝦少過 2 隻，間唔中會有一對野生蝦行入嚟
   if((st.shrimpT=(st.shrimpT||0)+k)>WILD_EVERY){st.shrimpT=0;if(shrimps.filter(x=>!x.dead).length<2)for(const sx of['M','F']){const n=new Shrimp({sex:sx});n.x=Math.random()<.5?0:cols-4;shrimps.push(n);pop('+',n.x+1,floor-1,'#fff')}}
   updatePests(k);
+  updateGuide();
   if(Math.random()<.01*k&&jelly.vy>=0)jelly.vy=-.12;
   jelly.vy=Math.min(.02,jelly.vy+.002*k);jelly.y=clamp(jelly.y+jelly.vy*k,2,floor-4);
   jelly.x+=jelly.vx*k;if(jelly.x<1||jelly.x>cols-4)jelly.vx*=-1;
@@ -606,12 +665,13 @@ function draw(){
   text(pulse?'(~)':'(‾)',jelly.x,jelly.y,jc,jg,.75+night*.2);text(pulse?'/|\\':')|(',jelly.x,jelly.y+1,jc,jg-2,.6+night*.2);
   // 燈籠魚頭頂盞燈，夜晚特別光
   for(const f of fishes)if((KINDS[f.kind]||{}).lamp&&!f.dead&&f.age>=GROW_UP)text('*',f.head()+f.dir*.5,f.drawY()-.9,'#d8ff6a',12+night*22,.75+night*.25);
+  if(guide)text(Math.floor(tick/6)%2?'(+)':'( )',guide.x-1,guide.y,'#ffffff',12,.7);
   for(const f of fx)text(f.s,f.x,f.y,f.c,10,1-f.t/50);
   ctx.globalAlpha=1;ctx.shadowBlur=0;
 }
 
 // ---- 記住個魚缸：存喺 Claude 嘅資料庫（唔得就存喺呢部機）----
-const FISH_KEYS=['kind','face','puff','pouch','shape','genes','traits','pers','sex','x','y','ty','dir','want','vx','speed','age','life','hunger','dead','deadT','cause','ph','glide','wag','chew','sparkle'];
+const FISH_KEYS=['happyT','kind','face','puff','pouch','shape','genes','traits','pers','sex','x','y','ty','dir','want','vx','speed','age','life','hunger','dead','deadT','cause','ph','glide','wag','chew','sparkle'];
 const LS_KEY='ascii-fishtank-v1';
 function snapshot(){
   return JSON.stringify({v:1,savedAt:Date.now(),st,wildT,hueSeed,clockMode,
