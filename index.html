@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>ASCII 螢光魚缸</title>
-<meta name="claude:search" content="A tiny ASCII-art aquarium game on a black background, with neon-coloured text fish, shrimp and a jellyfish that remembers its fish between visits and follows real day and night. Fish inherit colour, body shape and personality from their parents, with rare rainbow, two-tone, albino, ghost, giant, mini, aurora and starlight fish, plus other races that only breed with their own kind: wide-eyed, triangle-mouthed Sacabambaspis, puffers that inflate, wavy eels, glowing lanternfish, seahorses whose fathers carry the eggs, angelfish and goldfish. Tap the water to drop food; fish have sexes, pair up and lay eggs whose colours blend the parents' like genetics, grow old and die, while shrimp clean up food on the floor. Like a virtual pet fish tank or terminal screensaver.">
+<meta name="claude:search" content="A tiny ASCII-art aquarium game on a black background, with neon-coloured text fish, shrimp and a jellyfish that remembers its fish between visits and follows real day and night. Fish inherit colour, body shape and personality from their parents, with rare rainbow, two-tone, albino, ghost, giant, mini, aurora and starlight fish, plus other races that only breed with their own kind: wide-eyed, triangle-mouthed Sacabambaspis, puffers that inflate, wavy eels, glowing lanternfish, seahorses whose fathers carry the eggs, angelfish and goldfish. Tap the water to drop food, pick which fish or race to add, and tap pests (hydra and planaria) to remove them; fish have sexes, pair up and lay eggs whose colours blend the parents' like genetics, grow old and die, while shrimp clean up food on the floor. Like a virtual pet fish tank or terminal screensaver.">
 <style>
 :root{color-scheme:dark;--bg:#000;--ink:#e8faff;--pink:#ff2bd6;--cyan:#29f3ff}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -21,13 +21,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #ctl{display:flex;gap:10px;padding:10px 12px}
 #ctl button{flex:1;min-height:52px;white-space:pre;font:700 15px "JetBrains Mono",ui-monospace,monospace;background:#000;color:var(--c);border:2px solid var(--c);border-radius:10px;box-shadow:0 0 10px var(--c),inset 0 0 8px var(--c);text-shadow:0 0 6px var(--c)}
 #ctl button:active,#ctl button[aria-pressed=true]{background:var(--c);color:#000;text-shadow:none}
+#picker{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0}
+#picker button{flex:1 1 22%;min-height:46px;font:700 15px "JetBrains Mono",ui-monospace,monospace;background:#000;color:var(--c);border:1px solid var(--c);border-radius:10px;box-shadow:0 0 8px var(--c);text-shadow:0 0 6px var(--c)}
+#picker button:disabled{opacity:.25;box-shadow:none}
+#picker button.no{animation:no .4s}
+@keyframes no{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>
 <div id="app">
   <div id="tank"><canvas id="cv"></canvas></div>
+  <div id="picker" hidden></div>
   <div id="ctl">
     <button id="feed" style="--c:#ffe600" aria-label="餵魚">.*.*.</button>
-    <button id="add" style="--c:#29f3ff" aria-label="加魚">+ ><></button>
+    <button id="add" style="--c:#29f3ff" aria-label="揀魚加入" aria-expanded="false">+ ><></button>
     <button id="addShrimp" style="--c:#ff8a3d" aria-label="加蝦">+ ~(_></button>
     <button id="sexBtn" style="--c:#ff2bd6" aria-label="標性別" aria-pressed="false">♂ ♀</button>
   </div>
@@ -35,12 +41,23 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 <script>
 {
 // ---- 可以自己改嘅數字（1 tick ≈ 0.08 秒）----
-const HATCH=150, GROW_UP=750, LIFE=[4500,7500], OLD_AT=0.8,
-      HUNGRY=1500, STARVE=3000, FOOD_VALUE=500, BREED=1/1000,
-      MAX_FISH=30, KIND_CAP=6, TOTAL_MAX=44, START=6, MAX_SHRIMP=6, START_SHRIMP=2,
-      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_LAST=900, WILD_EVERY=1800, MUTATE_BIG=.03,
-      SEE=10, CHASE_AT=300, SHAPE_MUTATE=.06;
+const HATCH=300, GROW_UP=1500, LIFE=[30000,45000], OLD_AT=0.8,
+      HUNGRY=7500, STARVE=18750, FOOD_VALUE=9000, BREED=1/8000, RACE_BREED=1/4000,
+      START=6, START_SHRIMP=2, RACES_AT_ONCE=3,
+      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_LAST=1500, WILD_EVERY=3000, MUTATE_BIG=.03,
+      SEE=10, CHASE_AT=2500, SHAPE_MUTATE=.06,
+      SHRIMP_LIFE=[30000,45000], SHRIMP_BERRY=900, SHRIMP_BREED=1/3000,
+      MAX_PESTS=5, PEST_CHANCE=1/6000;
+// 壽命大約 40–60 分鐘、10 分鐘肚餓、25 分鐘餓死（以打開網頁嘅時間計）；一粒飼料頂大約 12 分鐘
 // SEE：魚望到幾遠嘅飼料；CHASE_AT：肚餓到幾多先會去搵食
+// PEST_CHANCE：每粒沉咗底嘅飼料，每 tick 引嚟害蟲嘅機會
+
+// 數量上限跟畫面大細自動調：電話細啲、電腦大啲
+let TOTAL_MAX=20,MAX_FISH=12,KIND_CAP=4,MAX_SHRIMP=6;
+function setCaps(){
+  TOTAL_MAX=clamp(Math.round(cols*rows/80),12,40);MAX_FISH=Math.round(TOTAL_MAX*.6);
+  KIND_CAP=TOTAL_MAX>=30?6:4;MAX_SHRIMP=TOTAL_MAX>=30?10:6;
+}
 
 // ---- 外形基因：魚尾 + 身（重複 len 節）+ 眼 + 嘴 ----
 const TAILS=["><","}<",">=","~<","-<",")<"], BODIES=["(","{",")","[","#"], EYES=["°","o","@","*"];
@@ -74,7 +91,7 @@ function resize(){
   cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
   fs=W<500?14:18;FONT=`700 ${fs}px "JetBrains Mono",ui-monospace,Menlo,monospace`;ctx.font=FONT;
   cw=ctx.measureText('M').width;lh=fs*1.25;
-  cols=Math.floor(W/cw);rows=Math.floor(H/lh);
+  cols=Math.floor(W/cw);rows=Math.floor(H/lh);setCaps();
 }
 const ro=new ResizeObserver(resize);ro.observe(tank);resize();
 document.fonts&&document.fonts.ready.then(resize);
@@ -216,7 +233,7 @@ class Fish{
         if(best&&bd>3){this.want=Math.sign(best.x-this.x)||this.want;this.ty=best.y+rnd(-1,1)}
       }
       tv=this.want*sp*(this.glide>0||this.chew>0?.25:1)*(sleeping?.2:1)*(this.face>0?0:1);
-      if(s==='adult'&&this.sex==='F'&&this.hunger<600&&!sleeping&&Math.random()<BREED*k)ev='egg';
+      if(s==='adult'&&this.sex==='F'&&this.hunger<HUNGRY*.4&&!sleeping&&Math.random()<(KINDS[this.kind]?RACE_BREED:BREED)*k)ev='egg';
     }
     const L=this.vlen();
     if(this.x<1.5){this.want=1;if(tv<0&&!t)tv=-tv}
@@ -235,38 +252,94 @@ class Fish{
   drawY(){return this.dead||this.stage==='egg'?this.y:this.y+Math.sin(this.ph+tick*.05)*((KINDS[this.kind]||{}).bob||.22)}
 }
 
+// ---- 蝦：有公乸、顏色基因（紅、橙、黃、綠、藍、紫）、會老、乸蝦會抱卵 ----
+const SHRIMP_HUES=[0,25,55,120,205,280];
+const shrimpAllele=()=>({h:(pick(SHRIMP_HUES)+rnd(-6,6)+360)%360,l:rnd(58,66),dom:Math.random()});
 class Shrimp{
-  constructor(){
-    this.x=rnd(1,Math.max(2,cols-5));this.dir=Math.random()<.5?-1:1;this.speed=rnd(.04,.08);
-    this.pause=0;this.color=`hsl(${rnd(8,28)|0},100%,64%)`;
+  constructor(o={}){
+    this.x=o.x??rnd(1,Math.max(2,cols-5));this.dir=Math.random()<.5?-1:1;this.speed=rnd(.04,.08);this.pause=0;
+    this.sex=o.sex??(Math.random()<.5?'M':'F');this.genes=o.genes??[shrimpAllele(),shrimpAllele()];
+    this.age=o.age??GROW_UP+rnd(0,1500);this.life=rnd(...SHRIMP_LIFE);
+    this.fed=0;this.berry=0;this.brood=null;this.dead=false;this.deadT=0;
   }
+  get stage(){if(this.dead)return'dead';if(this.age<GROW_UP)return'baby';return this.age<this.life*OLD_AT?'adult':'old'}
+  get w(){return this.age<GROW_UP?2:4}
   update(k){
     const floor=floorY();
+    if(this.dead){this.deadT+=k;return this.deadT>250?'gone':null}
+    this.age+=k;if(this.fed>0)this.fed-=k;
+    if(this.age>=this.life){this.dead=true;return'died'}
+    if(this.berry>0&&(this.berry-=k)<=0){const b=this.brood;this.brood=null;return{ev:'birth',babies:b}}
     if(this.pause>0){this.pause-=k;return null}
     let ev=null;
-    const settled=food.filter(f=>f.y>=floor-.01);
+    const settled=food.filter(f=>f.y>=floor-.01),sp=this.speed*(this.age<GROW_UP?.6:1);
     if(settled.length){
-      const m=this.x+1.5,t=settled.reduce((b,f)=>Math.abs(f.x-m)<Math.abs(b.x-m)?f:b),dx=t.x-m;
-      if(Math.abs(dx)<1){food.splice(food.indexOf(t),1);this.pause=rnd(20,40);ev='ate'}
-      else{this.dir=Math.sign(dx);this.x+=this.dir*Math.min(Math.abs(dx),this.speed*1.8*k)}
+      const m=this.x+this.w/2,t=settled.reduce((b,f)=>Math.abs(f.x-m)<Math.abs(b.x-m)?f:b),dx=t.x-m;
+      if(Math.abs(dx)<1){food.splice(food.indexOf(t),1);this.pause=rnd(20,40);this.fed=3000;ev='ate'}
+      else{this.dir=Math.sign(dx);this.x+=this.dir*Math.min(Math.abs(dx),sp*1.8*k)}
     }else{
       if(Math.random()<.005*k)this.dir*=-1;
       if(Math.random()<.004*k)this.pause=rnd(30,100);
-      this.x+=this.dir*this.speed*k*(night>.5?.4:1);
+      this.x+=this.dir*sp*k*(night>.5?.4:1);
+    }
+    // 食飽嘅乸蝦會同公蝦配對，抱卵一段時間先生 BB 蝦
+    if(this.stage==='adult'&&this.sex==='F'&&!this.berry&&Math.random()<SHRIMP_BREED*k*(this.fed>0?1:.4)){  // 冇飼料都會喺沙度執嘢食，只係生得慢啲
+      const dad=shrimps.find(o=>o.sex==='M'&&o.stage==='adult');
+      const room=MAX_SHRIMP-shrimps.length-shrimps.reduce((a,o)=>a+(o.brood?o.brood.length:0),0);
+      if(dad&&room>0){
+        const pa=o=>o.genes[Math.random()<.5?0:1];
+        this.brood=Array.from({length:Math.min(room,2+Math.floor(Math.random()*3))},()=>({genes:[mutate(pa(this)),mutate(pa(dad))]}));
+        this.berry=SHRIMP_BERRY;ev='berry';
+      }
     }
     if(this.x<0){this.x=0;this.dir=1}
-    if(this.x+4>cols){this.x=cols-4;this.dir=-1}
+    if(this.x+this.w>cols){this.x=cols-this.w;this.dir=-1}
     return ev;
   }
-  art(){return SHRIMP[this.dir>0?0:1][this.pause>0||Math.floor(tick/5)%2?1:0]}
+  art(){
+    const r=this.dir>0;
+    if(this.age<GROW_UP&&!this.dead)return r?',>':'<,';
+    if(this.dead)return r?'~(x>':'<x)~';
+    if(this.berry>0)return r?'~(:>':'<:)~';  // 抱住卵
+    return SHRIMP[r?0:1][this.pause>0||Math.floor(tick/5)%2?1:0];
+  }
 }
 
+// ---- 害蟲：水螅 Y 會食魚卵同魚苗；渦蟲 ~=°° 會偷食沉底飼料同魚卵。撳中佢就捉走 ----
+let pests=[];
+function spawnPest(){
+  const fl=floorY();
+  if(Math.random()<.5&&weeds.length){const w=pick(weeds);pests.push({type:'hydra',x:w.x+(Math.random()<.5?-1:1),y:fl-rnd(0,w.h-1),t:0})}
+  else pests.push({type:'planaria',x:rnd(1,Math.max(2,cols-5)),y:fl,dir:Math.random()<.5?-1:1,t:0});
+}
+function updatePests(k){
+  const fl=floorY(),settled=food.filter(f=>f.y>=fl-.01);
+  if(pests.length<MAX_PESTS&&Math.random()<settled.length*PEST_CHANCE*k)spawnPest();
+  for(const p of pests){
+    p.t+=k;
+    if(p.type==='planaria'){
+      const t=settled.length?settled.reduce((b,f)=>Math.abs(f.x-p.x)<Math.abs(b.x-p.x)?f:b):null;
+      if(t&&Math.abs(t.x-p.x-2)<6)p.dir=Math.sign(t.x-p.x-2)||p.dir;else if(Math.random()<.004*k)p.dir*=-1;
+      p.x=clamp(p.x+p.dir*.03*k,0,cols-4);if(p.x<=0||p.x>=cols-4)p.dir*=-1;
+      for(const f of settled)if(Math.abs(f.x-p.x-2)<1.5&&food.includes(f))food.splice(food.indexOf(f),1);
+    }
+    // 兩種害蟲都會食附近嘅魚卵；水螅仲會捉游近嘅魚苗
+    for(const f of fishes){
+      if(f.dead)continue;const st2=f.stage,d=Math.hypot(f.x-p.x,f.y-p.y);
+      if((st2==='egg'&&d<2)||(p.type==='hydra'&&st2==='fry'&&d<1.8&&Math.random()<.02*k)){
+        fishes.splice(fishes.indexOf(f),1);pop('x',p.x,p.y-1,'#ff4d4d');break;
+      }
+    }
+  }
+}
+function pestArt(p){
+  if(p.type==='hydra')return Math.floor(p.t/12)%2?'Y':'y';
+  return p.dir>0?'~=°°':'°°=~';
+}
 function spawnWild(kind){
-  const special=kind!=='fish';
-  if(special&&fishes.filter(f=>f.kind===kind).length+2>KIND_CAP+2)kind='fish';
-  const n=kind!=='fish'?2:1;
-  if(fishes.length+n>TOTAL_MAX||(kind==='fish'&&fishes.filter(f=>f.kind==='fish').length>=MAX_FISH))return;
-  const K=KINDS[kind],side=Math.random()<.5,g=K?allele(rnd(...K.hue)):null;
+  const K=KINDS[kind],n=K?2:1,count=fishes.filter(f=>f.kind===kind&&!f.dead).length;
+  if(fishes.length+n>TOTAL_MAX||count+n>(K?KIND_CAP:MAX_FISH))return false;
+  const side=Math.random()<.5,g=K?allele(rnd(...K.hue)):null;
   for(let i=0;i<n;i++){
     const f=adult(K?(i?'M':'F'):undefined);
     f.genes=K?[{...g,h:(g.h+rnd(-8,8)+360)%360,l:rnd(58,66)},allele()]:[allele(),allele()];f.traits=rollTraits(2);
@@ -275,30 +348,47 @@ function spawnWild(kind){
     fishes.push(f);pop('+',f.x,f.y-1,'#fff');
   }
   if(K)st.seen[kind]=true;
+  return true;
 }
 const adult=sex=>new Fish(rnd(1,Math.max(2,cols-12)),rnd(2,Math.max(3,rows-6)),{age:GROW_UP+rnd(0,1500),sex});
 function freshTank(){
   fishes=[];shrimps=[];food=[];
   weeds=Array.from({length:Math.max(3,cols/8|0)},()=>({x:Math.floor(rnd(1,cols-2)),h:Math.floor(rnd(3,7))}));
   for(let i=0;i<START;i++)fishes.push(adult(i%2?'M':'F'));
-  for(let i=0;i<START_SHRIMP;i++)shrimps.push(new Shrimp());
+  for(let i=0;i<START_SHRIMP;i++)shrimps.push(new Shrimp({sex:i%2?'M':'F'}));
+  pests=[];
   jelly={x:rnd(4,Math.max(5,cols-6)),y:rnd(3,Math.max(4,rows/2)),vy:0,vx:rnd(-.02,.02)};
 }
 freshTank();
 
-function drop(x,y){for(let i=0;i<3;i++)food.push({x:clamp(Math.round(x+rnd(-2,2)),1,cols-2),y,t:0})}
-$('feed').addEventListener('click',()=>drop(rnd(2,cols-3),1));
-$('add').addEventListener('click',()=>{
-  if(fishes.length>=MAX_FISH)return;
-  const f=adult();fishes.push(f);pop('+',f.x,f.y-1,'#29f3ff');
-});
+function drop(x,y,n=3){for(let i=0;i<n;i++)food.push({x:clamp(Math.round(x+rnd(-2,2)),1,cols-2),y,t:0})}
+$('feed').addEventListener('click',()=>drop(rnd(2,cols-3),1,5));
+// 揀魚：撳「+ ><>」開一行 ASCII 掣，揀要加乜嘢魚（種族會一對加入）
+const PICK=[['fish','><>','#29f3ff','普通魚'],['saca','[°▽°]',null,'Sacabambaspis'],['puffer','(::°)>',null,'河豚'],
+  ['eel','~~~°>',null,'鰻魚'],['lantern','*<°>',null,'燈籠魚'],['seahorse','(°>~',null,'海馬'],['angel','<|°>','#ffffff','神仙魚'],['goldfish','}}<°>',null,'金魚']];
+const picker=$('picker');
+for(const[kind,icon,col,label]of PICK){
+  const b=document.createElement('button');b.textContent=icon;b.dataset.k=kind;b.setAttribute('aria-label','加'+label);
+  const K=KINDS[kind];b.style.setProperty('--c',col||`hsl(${K?(K.hue[0]+K.hue[1])/2|0:190},100%,62%)`);
+  b.addEventListener('click',()=>{if(spawnWild(kind))togglePicker(false);else{b.classList.add('no');setTimeout(()=>b.classList.remove('no'),400)}});
+  picker.appendChild(b);
+}
+function togglePicker(open){
+  picker.hidden=!open;$('add').setAttribute('aria-expanded',open);
+  if(open)for(const b of picker.children){const K=KINDS[b.dataset.k],n=K?2:1,c=fishes.filter(f=>f.kind===b.dataset.k&&!f.dead).length;b.disabled=fishes.length+n>TOTAL_MAX||c+n>(K?KIND_CAP:MAX_FISH)}
+}
+$('add').addEventListener('click',()=>togglePicker(picker.hidden));
 $('addShrimp').addEventListener('click',()=>{
   if(shrimps.length>=MAX_SHRIMP)return;
-  const s=new Shrimp();shrimps.push(s);pop('+',s.x+1,floorY()-1,'#ff8a3d');
+  const s=new Shrimp();shrimps.push(s);pop('+',s.x+1,floorY()-1,css(shown(s.genes)));
 });
 $('sexBtn').addEventListener('click',e=>{showSex=!showSex;e.currentTarget.setAttribute('aria-pressed',showSex)});
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/cw,y=(e.clientY-r.top)/lh;
+  if(!picker.hidden)togglePicker(false);
+  // 撳中害蟲就捉走佢，唔會落飼料
+  const hit=pests.find(p=>x>=p.x-1&&x<=p.x+(p.type==='hydra'?2:5)&&Math.abs(y-p.y-.5)<1.4);
+  if(hit){pests.splice(pests.indexOf(hit),1);pop('*',hit.x,hit.y-1,'#fff');pop('+',hit.x+1,hit.y-1.5,'#39ff6a');return}
   if(y>=rows-3)return;
   drop(x,Math.max(1,y));
   for(const f of fishes){
@@ -312,12 +402,14 @@ cv.addEventListener('pointerdown',e=>{
 });
 
 function breed(mom){
-  const dads=fishes.filter(f=>f.sex==='M'&&f.kind===mom.kind&&f.stage==='adult'&&f.hunger<900&&!f.pouch);
+  const race=!!KINDS[mom.kind];  // 種族魚少，公魚唔使食飽都得
+  const dads=fishes.filter(f=>f.sex==='M'&&f.kind===mom.kind&&f.stage==='adult'&&(race||f.hunger<HUNGRY*.7)&&!f.pouch);
   if(!dads.length)return;
   const dad=dads.reduce((b,f)=>Math.hypot(f.x-mom.x,f.y-mom.y)<Math.hypot(b.x-mom.x,b.y-mom.y)?f:b);
-  // 每個種族各自有上限：普通魚最多 MAX_FISH-4，其他種族各 KIND_CAP；全缸最多 TOTAL_MAX
-  const same=fishes.filter(f=>f.kind===mom.kind).length,cap=mom.kind==='fish'?MAX_FISH-4:KIND_CAP;
-  const n=Math.min(1+Math.floor(Math.random()*3),cap-same,TOTAL_MAX-fishes.length);
+  // 每個種族各自有上限：普通魚 MAX_FISH，其他種族各 KIND_CAP；全缸 TOTAL_MAX（海馬爸爸肚入面嘅都計埋）
+  const pending=fishes.reduce((a,f)=>a+(f.pouch&&f.kind===mom.kind?f.pouch.babies.length:0),0);
+  const same=fishes.filter(f=>f.kind===mom.kind).length+pending,cap=race?KIND_CAP:MAX_FISH;
+  const n=Math.min(1+Math.floor(Math.random()*3),cap-same,TOTAL_MAX-fishes.length-pending);
   if(n<=0)return;
   const babies=[];
   for(let i=0;i<n;i++){
@@ -362,10 +454,24 @@ function step(k){
     if(f.chew>0&&Math.random()<.05*k)pop('.',f.head()+f.dir,f.y+.3,'#ffe600');
     if(f.traits.starlight&&!f.dead&&f.stage!=='egg'&&Math.random()<.04*k)pop(Math.random()<.5?'+':'.',f.x+rnd(0,f.vlen()),f.y+rnd(-.5,.8),'#fff');
   }
-  // 野生魚：未見過嘅種族會一對對咁快啲游入嚟，之後隨機
-  const unseen=SPECIAL.filter(x=>!st.seen[x]);
-  if((wildT+=k)>(unseen.length?600:WILD_EVERY)){wildT=0;spawnWild(unseen.length?unseen[0]:Math.random()<.45?pick(SPECIAL):'fish')}
-  for(const s of shrimps)if(s.update(k)==='ate'&&Math.random()<.5)bubbles.push({x:s.x+1,y:floor-1});
+  // 野生魚：同一時間最多 RACES_AT_ONCE 個種族；有空位先會有新種族（未見過嘅優先）一對對游入嚟
+  const present=new Set(fishes.filter(f=>!f.dead&&KINDS[f.kind]).map(f=>f.kind));
+  const slot=present.size<RACES_AT_ONCE,unseen=SPECIAL.filter(x=>!st.seen[x]&&!present.has(x));
+  if((wildT+=k)>(slot&&unseen.length?600:WILD_EVERY)){
+    wildT=0;let kind='fish';
+    if(slot&&(unseen.length||Math.random()<.5))kind=unseen.length?unseen[0]:pick(SPECIAL.filter(x=>!present.has(x)));
+    spawnWild(kind);
+  }
+  for(const s of shrimps.slice()){
+    const ev=s.update(k);
+    if(ev==='ate'&&Math.random()<.5)bubbles.push({x:s.x+1,y:floor-1});
+    else if(ev==='berry')pop('<3',s.x,floor-1,'#ff2bd6');
+    else if(ev==='gone')shrimps.splice(shrimps.indexOf(s),1);
+    else if(ev&&ev.ev==='birth')for(const b of ev.babies)if(shrimps.length<MAX_SHRIMP)shrimps.push(new Shrimp({x:clamp(s.x+rnd(-2,2),0,cols-2),genes:b.genes,age:0}));
+  }
+  // 蝦少過 2 隻，間唔中會有一對野生蝦行入嚟
+  if((st.shrimpT=(st.shrimpT||0)+k)>WILD_EVERY){st.shrimpT=0;if(shrimps.filter(x=>!x.dead).length<2)for(const sx of['M','F']){const n=new Shrimp({sex:sx});n.x=Math.random()<.5?0:cols-4;shrimps.push(n);pop('+',n.x+1,floor-1,'#fff')}}
+  updatePests(k);
   if(Math.random()<.01*k&&jelly.vy>=0)jelly.vy=-.12;
   jelly.vy=Math.min(.02,jelly.vy+.002*k);jelly.y=clamp(jelly.y+jelly.vy*k,2,floor-4);
   jelly.x+=jelly.vx*k;if(jelly.x<1||jelly.x>cols-4)jelly.vx*=-1;
@@ -415,7 +521,12 @@ function draw(){
   for(const w of weeds)for(let i=0;i<w.h;i++){const p=(i+frame)%2;text(p?')':'(',w.x+p,floor-i,'#39ff6a',6,.8)}
   for(const b of bubbles){const c=b.y<rows*.3?'O':b.y<rows*.6?'o':b.y<rows*.8?'°':'.';text(c,b.x,b.y,'#29f3ff',6,.6)}
   for(const f of food)text('*',f.x,f.y,'#ffe600',10,f.y>=floor?.7:1);
-  for(const s of shrimps)text(s.art(),s.x,floor,s.color,8);
+  for(const s of shrimps){
+    const st2=s.stage;
+    text(s.art(),s.x,floor,st2==='dead'?'#777':css(shown(s.genes)),st2==='dead'?0:8,st2==='dead'?Math.max(0,1-s.deadT/250):st2==='old'?.5:1);
+    if(showSex&&st2!=='dead'&&st2!=='baby')text(s.sex==='M'?'♂':'♀',s.x+1,floor-1,s.sex==='M'?'#29f3ff':'#ff2bd6',6,.9);
+  }
+  for(const p of pests)text(pestArt(p),p.x,p.y,p.type==='hydra'?'#c8ff3d':'#ff6a6a',p.type==='hydra'?8:6,.9);
   for(const f of fishes){
     const s=f.stage,y=f.drawY();
     drawFish(f,y);
@@ -440,16 +551,18 @@ const LS_KEY='ascii-fishtank-v1';
 function snapshot(){
   return JSON.stringify({v:1,savedAt:Date.now(),st,wildT,hueSeed,
     fishes:fishes.map(f=>Object.fromEntries(FISH_KEYS.map(k=>[k,f[k]]))),
-    shrimps:shrimps.map(s=>({x:s.x,dir:s.dir,speed:s.speed,color:s.color})),
+    shrimps:shrimps.map(s=>({x:s.x,dir:s.dir,speed:s.speed,sex:s.sex,genes:s.genes,age:s.age,life:s.life,fed:s.fed,berry:s.berry,brood:s.brood,dead:s.dead,deadT:s.deadT})),pests,
     weeds,jelly});
 }
 function restore(json){
   try{
     const d=JSON.parse(json);if(!d||d.v!==1||!Array.isArray(d.fishes))return false;
     fishes=d.fishes.map(o=>{const f=new Fish(0,0);Object.assign(f,o);f.trail=[];f.target=null;f.goal=null;
+      if(f.life<20000){const r=f.age/f.life;f.life=rnd(...LIFE);f.age=r*f.life;f.hunger*=6}  // 舊版短命魚轉新壽命
       f.x=clamp(+f.x||0,0,Math.max(0,cols-f.vlen()));f.y=clamp(+f.y||2,1,floorY()-1);return f});
-    shrimps=(d.shrimps||[]).map(o=>{const s=new Shrimp();Object.assign(s,o);s.x=clamp(+s.x||0,0,Math.max(0,cols-4));return s});
+    shrimps=(d.shrimps||[]).map(o=>{const s=new Shrimp();delete o.color;Object.assign(s,o);if(s.life<20000)s.life=rnd(...SHRIMP_LIFE);s.x=clamp(+s.x||0,0,Math.max(0,cols-4));return s});
     if(Array.isArray(d.weeds))weeds=d.weeds.map(w=>({x:clamp(w.x|0,1,Math.max(1,cols-2)),h:w.h|0}));
+    pests=Array.isArray(d.pests)?d.pests:[];
     if(d.jelly)jelly=Object.assign(jelly,d.jelly);
     Object.assign(st,d.st||{});st.seen=st.seen||{};if(st.saca)st.seen.saca=true;wildT=+d.wildT||0;hueSeed=+d.hueSeed||hueSeed;food=[];
     return true;
