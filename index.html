@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>ASCII 螢光魚缸</title>
-<meta name="claude:search" content="A tiny ASCII-art aquarium game on a black background, with neon-coloured text fish, shrimp and a jellyfish that remembers its fish between visits and follows real day and night. Fish inherit colour, body shape and personality from their parents, with rare rainbow, two-tone, albino, ghost, giant, mini, aurora and starlight fish, plus other races that only breed with their own kind: wide-eyed, triangle-mouthed Sacabambaspis, puffers that inflate, wavy eels, glowing lanternfish, seahorses whose fathers carry the eggs, angelfish and goldfish. Tap the water to drop food, pick which fish or race to add, and tap pests (hydra and planaria) to remove them; fish have sexes, pair up and lay eggs whose colours blend the parents' like genetics, grow old and die, while shrimp clean up food on the floor. Like a virtual pet fish tank or terminal screensaver.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay"]}</script>
+<meta name="claude:search" content="A tiny ASCII-art aquarium game on a black background, with neon-coloured text fish, shrimp and a jellyfish that remembers its fish between visits, follows real day and night, and shows a dim giant ASCII clock behind the fish, so it works as a desk decoration or installed desktop app. Fish inherit colour, body shape and personality from their parents, with rare rainbow, two-tone, albino, ghost, giant, mini, aurora and starlight fish, plus other races that only breed with their own kind: wide-eyed, triangle-mouthed Sacabambaspis, puffers that inflate, wavy eels, glowing lanternfish, seahorses whose fathers carry the eggs, angelfish and goldfish. Tap the water to drop food, pick which fish or race to add, and tap pests (hydra and planaria) to remove them; fish have sexes, pair up and lay eggs whose colours blend the parents' like genetics, grow old and die, while shrimp clean up food on the floor. Like a virtual pet fish tank or terminal screensaver.">
 <style>
 :root{color-scheme:dark;--bg:#000;--ink:#e8faff;--pink:#ff2bd6;--cyan:#29f3ff}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -18,24 +19,32 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #tank{flex:1;position:relative;touch-action:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#ctl{display:flex;gap:10px;padding:10px 12px}
-#ctl button{flex:1;min-height:52px;white-space:pre;font:700 15px "JetBrains Mono",ui-monospace,monospace;background:#000;color:var(--c);border:2px solid var(--c);border-radius:10px;box-shadow:0 0 10px var(--c),inset 0 0 8px var(--c);text-shadow:0 0 6px var(--c)}
+#ctl{display:flex;gap:8px;padding:10px 12px}
+#ctl.away{display:none}
+#grab{display:none;position:absolute;top:0;left:0;right:0;height:22px;z-index:2;app-region:drag;-webkit-app-region:drag}
+body.app #grab{display:block}
+#ctl button[hidden]{display:none}
+#ctl button{flex:1;min-width:0;min-height:52px;white-space:pre;font:700 14px "JetBrains Mono",ui-monospace,monospace;background:#000;color:var(--c);border:2px solid var(--c);border-radius:10px;box-shadow:0 0 10px var(--c),inset 0 0 8px var(--c);text-shadow:0 0 6px var(--c)}
 #ctl button:active,#ctl button[aria-pressed=true]{background:var(--c);color:#000;text-shadow:none}
 #picker{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0}
 #picker button{flex:1 1 22%;min-height:46px;font:700 15px "JetBrains Mono",ui-monospace,monospace;background:#000;color:var(--c);border:1px solid var(--c);border-radius:10px;box-shadow:0 0 8px var(--c);text-shadow:0 0 6px var(--c)}
+#picker[hidden]{display:none}
 #picker button:disabled{opacity:.25;box-shadow:none}
-#picker button.no{animation:no .4s}
+#picker button.no,#ctl button.no{animation:no .4s}
 @keyframes no{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>
 <div id="app">
-  <div id="tank"><canvas id="cv"></canvas></div>
+  <div id="tank"><canvas id="cv"></canvas><div id="grab"></div></div>
   <div id="picker" hidden></div>
   <div id="ctl">
     <button id="feed" style="--c:#ffe600" aria-label="餵魚">.*.*.</button>
     <button id="add" style="--c:#29f3ff" aria-label="揀魚加入" aria-expanded="false">+ ><></button>
     <button id="addShrimp" style="--c:#ff8a3d" aria-label="加蝦">+ ~(_></button>
     <button id="sexBtn" style="--c:#ff2bd6" aria-label="標性別" aria-pressed="false">♂ ♀</button>
+    <button id="clockBtn" style="--c:#b45cff" aria-label="背景時鐘">--:--</button>
+    <button id="appBtn" style="--c:#39ff6a" aria-label="裝成電腦 App" hidden>[↓]</button>
+    <button id="pinBtn" style="--c:#39ff6a" aria-label="置頂" aria-pressed="false" hidden>[^]</button>
   </div>
 </div>
 <script>
@@ -384,6 +393,9 @@ $('addShrimp').addEventListener('click',()=>{
   if(shrimps.length>=MAX_SHRIMP)return;
   const s=new Shrimp();shrimps.push(s);pop('+',s.x+1,floorY()-1,css(shown(s.genes)));
 });
+const clockBtn=$('clockBtn');
+function showClockMode(){clockBtn.textContent=clockMode===24?'24:00':clockMode===12?'12:00':'--:--';clockBtn.setAttribute('aria-label',clockMode?'背景時鐘：'+clockMode+' 小時制':'背景時鐘：收埋')}
+clockBtn.addEventListener('click',()=>{clockMode=clockMode===24?12:clockMode===12?0:24;showClockMode()});
 $('sexBtn').addEventListener('click',e=>{showSex=!showSex;e.currentTarget.setAttribute('aria-pressed',showSex)});
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/cw,y=(e.clientY-r.top)/lh;
@@ -516,9 +528,35 @@ function drawFish(f,y){
   });
 }
 const stars=Array.from({length:14},()=>({x:Math.random(),y:Math.random()*.25,p:rnd(0,6)}));
+// ---- 背景時鐘：大型 ASCII 數字，好暗咁放喺背景，魚喺前面游過 ----
+const DIGITS={0:["###","# #","# #","# #","###"],1:[" # ","## "," # "," # ","###"],2:["###","  #","###","#  ","###"],
+  3:["###","  #","###","  #","###"],4:["# #","# #","###","  #","  #"],5:["###","#  ","###","  #","###"],
+  6:["###","#  ","###","# #","###"],7:["###","  #","  #","  #","  #"],8:["###","# #","###","# #","###"],9:["###","# #","###","  #","###"]};
+let clockMode=24;  // 24、12 或者 0（收埋）
+function drawClock(){
+  if(!clockMode)return;
+  const d=new Date();let h=d.getHours();if(clockMode===12)h=h%12||12;
+  const hs=clockMode===12?String(h):String(h).padStart(2,'0'),ms=String(d.getMinutes()).padStart(2,'0');
+  const glyphs=[...hs].map(c=>DIGITS[c]).concat([null],[...ms].map(c=>DIGITS[c]));
+  const wcols=glyphs.reduce((a,g)=>a+(g?3:1)+1,-1);
+  // 每個「像素」係一粒方塊，好似舊式 LED 鐘
+  const P=Math.max(4,Math.min(W*.7/wcols,(floorY()*lh)*.42/5)),gap=Math.max(1,P*.14);
+  const x0=(W-wcols*P)/2,y0=(floorY()*lh-5*P)/2;
+  const col=night>.5?'hsl(270,100%,72%)':'hsl(185,100%,62%)',a=.1+night*.06,blink=d.getSeconds()%2===0;
+  ctx.globalAlpha=a;ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=P*.5;
+  const px=(gx,gy)=>{ctx.fillRect(x0+gx*P+gap/2,y0+gy*P+gap/2,P-gap,P-gap)};
+  let cx=0;
+  for(const g of glyphs){
+    if(!g){if(blink){px(cx,1);px(cx,3)}cx+=2;continue}
+    g.forEach((row,r)=>[...row].forEach((ch,c)=>{if(ch==='#')px(cx+c,r)}));
+    cx+=4;
+  }
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
+}
 function draw(){
   ctx.font=FONT;ctx.clearRect(0,0,W,H);
   const floor=floorY(),frame=Math.floor(tick/10)%2;
+  drawClock();
   if(night>0)for(const s of stars)text(Math.sin(tick*.05+s.p)>.3?'+':'.',s.x*cols,s.y*rows+1,'#cfd8ff',4,night*.35);
   for(const w of weeds)for(let i=0;i<w.h;i++){const p=(i+frame)%2;text(p?')':'(',w.x+p,floor-i,'#39ff6a',6,.8)}
   for(const b of bubbles){const c=b.y<rows*.3?'O':b.y<rows*.6?'o':b.y<rows*.8?'°':'.';text(c,b.x,b.y,'#29f3ff',6,.6)}
@@ -551,7 +589,7 @@ function draw(){
 const FISH_KEYS=['kind','face','puff','pouch','shape','genes','traits','pers','sex','x','y','ty','dir','want','vx','speed','age','life','hunger','dead','deadT','cause','ph','glide','wag','chew','sparkle'];
 const LS_KEY='ascii-fishtank-v1';
 function snapshot(){
-  return JSON.stringify({v:1,savedAt:Date.now(),st,wildT,hueSeed,
+  return JSON.stringify({v:1,savedAt:Date.now(),st,wildT,hueSeed,clockMode,
     fishes:fishes.map(f=>Object.fromEntries(FISH_KEYS.map(k=>[k,f[k]]))),
     shrimps:shrimps.map(s=>({x:s.x,dir:s.dir,speed:s.speed,sex:s.sex,genes:s.genes,age:s.age,life:s.life,fed:s.fed,berry:s.berry,brood:s.brood,dead:s.dead,deadT:s.deadT})),pests,
     weeds,jelly});
@@ -566,6 +604,7 @@ function restore(json){
     if(Array.isArray(d.weeds))weeds=d.weeds.map(w=>({x:clamp(w.x|0,1,Math.max(1,cols-2)),h:w.h|0}));
     pests=Array.isArray(d.pests)?d.pests:[];
     if(d.jelly)jelly=Object.assign(jelly,d.jelly);
+    if([0,12,24].includes(d.clockMode))clockMode=d.clockMode;showClockMode();
     Object.assign(st,d.st||{});st.seen=st.seen||{};if(st.saca)st.seen.saca=true;wildT=+d.wildT||0;hueSeed=+d.hueSeed||hueSeed;food=[];
     return true;
   }catch(e){return false}
@@ -599,11 +638,59 @@ setInterval(saveNow,15000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
 addEventListener('pagehide',saveNow);
 
+// ---- 擺設模式：電腦上 20 秒冇郁，控制掣自動收埋；郁一郁滑鼠或者撳一下就返嚟 ----
+const ctl=$('ctl');let idleT=0;
+const deskLike=()=>document.body.classList.contains('app')||(matchMedia('(pointer:fine)').matches&&innerWidth>=700);
+function wake(){idleT=0;if(ctl.classList.contains('away'))ctl.classList.remove('away')}
+for(const ev of['pointermove','pointerdown','keydown'])addEventListener(ev,wake);
+setInterval(()=>{if(deskLike()&&picker.hidden&&(idleT+=1)>=20)ctl.classList.add('away')},1000);
+
+// ---- 電腦 App：喺 Claude 桌面 App 可以裝成獨立 App；裝咗之後可以置頂 ----
+function drawIcon(){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle='#000';g.fillRect(0,0,256,256);
+  g.font='700 70px "JetBrains Mono",ui-monospace,Menlo,monospace';g.textAlign='center';g.textBaseline='middle';
+  g.shadowBlur=18;g.shadowColor=g.fillStyle='#ff2bd6';g.fillText('><>',128,150);
+  g.shadowColor=g.fillStyle='#29f3ff';g.font='700 34px ui-monospace,Menlo,monospace';g.fillText('o',176,86);g.fillText('°',150,58);
+  g.shadowColor=g.fillStyle='#b45cff';g.font='700 28px ui-monospace,Menlo,monospace';g.fillText(".,.:'.,.:.",128,218);
+  return c.toDataURL('image/png');
+}
+const PIN_KEY='ascii-fishtank-pin';
+const winOpts=pinned=>pinned?{frame:false,alwaysOnTop:true,backgroundColor:'#000000',minWidth:260,minHeight:220}
+  :{titleBarStyle:'hiddenInset',dragHeight:22,backgroundColor:'#000000',minWidth:260,minHeight:220};
+(async()=>{
+  try{
+    if(!window.claude||!window.claude.use)return;
+    const d=await window.claude.use('desktop');if(!d)return;
+    if(d.window&&d.app){  // 喺已安裝嘅 App 入面
+      document.body.classList.add('app');
+      d.app.dock.setIcon(drawIcon()).catch(()=>{});
+      let pinned=false;try{pinned=localStorage.getItem(PIN_KEY)==='1'}catch(e){}
+      await d.window.setOptions(winOpts(pinned)).catch(()=>{});
+      const pb=$('pinBtn');pb.hidden=false;pb.setAttribute('aria-pressed',pinned);
+      pb.addEventListener('click',async()=>{
+        const next=!pinned;try{localStorage.setItem(PIN_KEY,next?'1':'0')}catch(e){}
+        await saveNow();
+        try{await d.window.setOptions(winOpts(next))}catch(e){try{localStorage.setItem(PIN_KEY,pinned?'1':'0')}catch(_){};pb.classList.add('no');setTimeout(()=>pb.classList.remove('no'),400)}
+      });
+      return;
+    }
+    const ab=$('appBtn'),state=await d.install.state();
+    const offer=st=>{
+      if(st==='available'){ab.hidden=false;ab.textContent='[↓]';ab.setAttribute('aria-label','裝成電腦 App');ab.onclick=()=>d.install.request().then(offer,()=>{})}
+      else if(st==='installed'&&d.install.open){ab.hidden=false;ab.textContent='[↗]';ab.setAttribute('aria-label','打開電腦 App');ab.onclick=()=>d.install.open().then(()=>{},()=>{})}
+      else if(st!=='cancelled'&&st!=='opened')ab.hidden=true;
+    };
+    offer(state);
+  }catch(e){}
+})();
+
 let last=performance.now();
 function loop(now){
   const k=Math.min(3,(now-last)/80);last=now;
   step(k);draw();requestAnimationFrame(loop);
 }
+showClockMode();
 night=nightLevel();
 requestAnimationFrame(loop);
 }

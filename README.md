@@ -12,6 +12,7 @@ A tiny neon aquarium drawn entirely with ASCII characters. The whole game is one
 - `+ ~(_>` — add a shrimp (shrimp clean up food that sinks to the floor)
 - **Tap a pest** to remove it
 - `♂ ♀` — show each fish's sex
+- `24:00` / `12:00` / `--:--` — background clock: 24-hour, 12-hour or hidden
 
 The tank saves itself in your browser and picks up where you left off. While the page is closed, time stands still.
 
@@ -66,6 +67,10 @@ Shrimp come in red, orange, yellow, green, blue and purple, and pass their colou
 
 Leftover food on the floor attracts pests. **Hydra** `Y` clings to weeds and eats nearby eggs and fry; **planaria** `~=°°` crawls the sand eating food and eggs. Tap one to remove it.
 
+## Desk decoration
+
+A big, dim LED-style clock sits behind the fish, with a blinking colon; it turns from cyan by day to violet at night. On a computer the buttons hide after 20 seconds without input and come back when you move the mouse, so the tank can sit on your desk like a clock.
+
 ## Day and night
 
 Follows your device's clock. From 8 pm to 5 am the tank dims, stars twinkle, fish sleep (`z`), and the jellyfish and lanternfish glow brighter.
@@ -90,6 +95,7 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 - `+ ~(_>`：加一隻蝦（蝦會食沉咗底嘅飼料）
 - **撳中害蟲**：捉走佢
 - `♂ ♀`：顯示每條魚嘅性別
+- `24:00`／`12:00`／`--:--`：背景時鐘，24 小時制、12 小時制或者收埋
 
 個缸會自動儲存喺你部機嘅瀏覽器，關咗再開會繼續；你唔喺度嗰陣個缸會暫停。
 
@@ -143,6 +149,10 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 ## 害蟲
 
 沉底嘅剩飼料會引嚟害蟲。**水螅** `Y` 黐喺水草，會食附近嘅魚卵同魚苗；**渦蟲** `~=°°` 喺沙面爬，偷食飼料同魚卵。撳中就捉走。
+
+## 桌面擺設
+
+魚後面有一個大大個、暗暗哋嘅 LED 款時鐘，中間嘅冒號會閃，日頭係青色，夜晚轉紫色。喺電腦上 20 秒冇郁，控制掣會自動收埋，郁一郁滑鼠就返嚟，可以當時鐘擺喺枱面。
 
 ## 日夜
 
