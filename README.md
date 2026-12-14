@@ -39,8 +39,8 @@ The tank sizes itself to your screen: about 20 creatures on a phone, more on a c
 |---|---|---|
 | Rainbow | colour keeps cycling | 2% mutation |
 | Two-tone | head and tail differ; the tail shows the hidden gene | 5% mutation |
-| Albino | pure white, strong glow | 1% mutation |
-| Ghost | translucent, fades in and out | 1% mutation |
+| Albino | pure white, strong glow | 2% mutation |
+| Ghost | translucent, fades in and out | 2% mutation |
 | Giant / Mini | 1.6× size / tiny | 2% / 3% mutation |
 | Aurora | leaves a trail of colour-cycling dots | 25% when both parents are rainbow |
 | Starlight | sparkles where it swims | 25% when one parent is albino and the other ghost |
@@ -132,8 +132,8 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 |---|---|---|
 | 彩虹 | 顏色不停轉 | 2% 突變 |
 | 雙色 | 頭尾唔同色，魚尾露出隱性基因 | 5% 突變 |
-| 白化 | 純白、強光 | 1% 突變 |
-| 幽靈 | 半透明、一光一暗 | 1% 突變 |
+| 白化 | 純白、強光 | 2% 突變 |
+| 幽靈 | 半透明、一光一暗 | 2% 突變 |
 | 巨型 / 迷你 | 大 1.6 倍 / 細細條 | 2% / 3% 突變 |
 | 極光 | 拖住一串轉色光點 | 父母都係彩虹，25% |
 | 星光 | 游過嘅地方會閃 | 父母一白化一幽靈，25% |

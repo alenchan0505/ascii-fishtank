@@ -131,7 +131,7 @@ function childShape(a,b){
   return{tail:m('tail',TAILS),body:m('body',BODIES),len:clamp(len,1,4),eye:m('eye',EYES)};
 }
 // ---- 稀有特徵（數字係每粒卵自己突變出嚟嘅機會）----
-const TRAITS={rainbow:.02,twotone:.05,albino:.01,ghost:.01,giant:.02,mini:.03};
+const TRAITS={rainbow:.02,twotone:.05,albino:.02,ghost:.02,giant:.02,mini:.03};
 function rollTraits(m=1){const t={};for(const k in TRAITS)if(Math.random()<TRAITS[k]*m)t[k]=true;fixSize(t);return t}
 function fixSize(t){if(t.giant&&t.mini)delete t[Math.random()<.5?'giant':'mini']}
 function inheritTraits(m,d){
