@@ -44,11 +44,12 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 const HATCH=300, GROW_UP=1500, LIFE=[30000,45000], OLD_AT=0.8,
       HUNGRY=7500, STARVE=18750, FOOD_VALUE=9000, BREED=1/8000, RACE_BREED=1/4000,
       START=6, START_SHRIMP=2, RACES_AT_ONCE=3,
-      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_LAST=1500, WILD_EVERY=3000, MUTATE_BIG=.03,
+      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_FALL_RANGE=[.5,1.6], FOOD_LAST=1500, WILD_EVERY=3000, MUTATE_BIG=.03,
       SEE=10, CHASE_AT=2500, SHAPE_MUTATE=.06,
       SHRIMP_LIFE=[30000,45000], SHRIMP_BERRY=900, SHRIMP_BREED=1/3000,
       MAX_PESTS=5, PEST_CHANCE=1/6000;
 // 壽命大約 40–60 分鐘、10 分鐘肚餓、25 分鐘餓死（以打開網頁嘅時間計）；一粒飼料頂大約 12 分鐘
+// FOOD_FALL_RANGE：每粒飼料跌落嘅速度係 FOOD_FALL 乘以呢個範圍入面嘅隨機數
 // SEE：魚望到幾遠嘅飼料；CHASE_AT：肚餓到幾多先會去搵食
 // PEST_CHANCE：每粒沉咗底嘅飼料，每 tick 引嚟害蟲嘅機會
 
@@ -361,7 +362,8 @@ function freshTank(){
 }
 freshTank();
 
-function drop(x,y,n=3){for(let i=0;i<n;i++)food.push({x:clamp(Math.round(x+rnd(-2,2)),1,cols-2),y,t:0})}
+// 每粒飼料有自己嘅跌落速度、飄動幅度同節奏，所以會散開跌
+function drop(x,y,n=3){for(let i=0;i<n;i++)food.push({x:clamp(Math.round(x+rnd(-2,2)),1,cols-2),y,t:0,vy:FOOD_FALL*rnd(...FOOD_FALL_RANGE),sway:rnd(.005,.02),ph:rnd(0,6.3)})}
 $('feed').addEventListener('click',()=>drop(rnd(2,cols-3),1,5));
 // 揀魚：撳「+ ><>」開一行 ASCII 掣，揀要加乜嘢魚（種族會一對加入）
 const PICK=[['fish','><>','#29f3ff','普通魚'],['saca','[°▽°]',null,'Sacabambaspis'],['puffer','(::°)>',null,'河豚'],
@@ -442,7 +444,7 @@ function step(k){
   const floor=floorY();
   if(tick%50<k)night=nightLevel();
   for(const f of fx.slice()){f.t+=k;f.y-=.03*k;if(f.t>50)fx.splice(fx.indexOf(f),1)}
-  for(const f of food.slice()){if(f.y<floor){f.y=Math.min(floor,f.y+FOOD_FALL*k);f.x=clamp(f.x+Math.sin(tick*.05+f.y)*.01*k,1,cols-2)}else{f.claim=null;if((f.t+=k)>FOOD_LAST)food.splice(food.indexOf(f),1)}}
+  for(const f of food.slice()){if(f.y<floor){const v=(f.vy||FOOD_FALL)*(1+.25*Math.sin(tick*.04+(f.ph||0)));f.y=Math.min(floor,f.y+v*k);f.x=clamp(f.x+Math.sin(tick*.05+f.y+(f.ph||0))*(f.sway||.01)*k,1,cols-2)}else{f.claim=null;if((f.t+=k)>FOOD_LAST)food.splice(food.indexOf(f),1)}}
   for(const f of fishes.slice()){
     let ev=f.update(k);
     if(ev&&ev.ev==='birth'){hatchOut(ev.babies,f.x,f.y,HATCH);pop('+',f.x,f.y-1,'#fff');ev=null}
