@@ -263,6 +263,14 @@ class Fish{
     if(Math.abs(this.vx)>.012)this.dir=Math.sign(this.vx);
     this.y+=(this.ty-this.y)*Math.min(1,ease*k);
     this.wag+=(.03+Math.abs(this.vx)*1.2)*k*(K.wagx||1);
+    // 同其他魚重疊就上下讓開少少
+    if(s!=='egg')for(const o of fishes){
+      if(o===this||o.dead||o.stage==='egg')continue;
+      const ox=(o.x+o.vlen()/2)-(this.x+L/2),oy=o.y-this.y;
+      if(Math.abs(ox)<(L+o.vlen())*.45&&Math.abs(oy)<.9){
+        this.y+=Math.sign(oy===0?(this.ph>o.ph?1:-1):-oy)*.06*k;this.x-=Math.sign(ox||1)*.02*k;
+      }
+    }
     const R=this.rows().length,m=this.mid();
     this.y=clamp(this.y,top+m,floor-1-(R-1-m));
     if(this.traits.aurora&&(this.trail.push({x:this.dir>0?this.x-.5:this.x+L-.5,y:this.y}),this.trail.length>10))this.trail.shift();
@@ -493,7 +501,13 @@ function updateGuide(){  // 手指引路：唔肚餓嘅好奇、平常、埋堆�
     if(f.dead||f.stage==='egg'||f.target)continue;
     const d=Math.hypot(f.x+f.vlen()/2-guide.x,f.y-guide.y);
     if(f.pers==='shy'){if(d<8)f.goal={x:guide.x,y:guide.y,t:20,flee:true};continue}
-    if(f.hunger<HUNGRY*.6&&d<22)f.goal={x:guide.x,y:guide.y+rnd(-1,1),t:20,flee:false};
+    if(f.hunger<HUNGRY*.6&&d<22){
+      // 每條魚喺手指周圍有自己嘅位，慢慢圍住手指轉，唔會擠埋一舊
+      if(f.gAng==null){f.gAng=rnd(0,6.3);f.gR=rnd(2.5,7);f.gSpin=rnd(.006,.014)*(Math.random()<.5?-1:1)}
+      f.gAng+=f.gSpin;
+      const gx=clamp(guide.x+Math.cos(f.gAng)*f.gR*1.8,1,cols-2),gy=clamp(guide.y+Math.sin(f.gAng)*f.gR*.55,1.5,floorY()-1.5);
+      f.goal={x:gx,y:gy,t:20,flee:false};
+    }
   }
 }
 
