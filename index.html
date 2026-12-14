@@ -56,7 +56,8 @@ const HATCH=300, GROW_UP=1500, LIFE=[30000,45000], OLD_AT=0.8,
       FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_FALL_RANGE=[.5,1.6], FOOD_LAST=1500, WILD_EVERY=3000, MUTATE_BIG=.03,
       SEE=10, CHASE_AT=2500, SHAPE_MUTATE=.06,
       SHRIMP_LIFE=[30000,45000], SHRIMP_BERRY=900, SHRIMP_BREED=1/3000,
-      MAX_PESTS=5, PEST_CHANCE=1/6000;
+      MAX_PESTS=5, PEST_CHANCE=1/6000, WELCOME_AFTER=6*3600e3;
+// WELCOME_AFTER：你離開幾耐（毫秒）再返嚟，啲魚會游埋嚟玻璃前面望你
 // 壽命大約 40–60 分鐘、10 分鐘肚餓、25 分鐘餓死（以打開網頁嘅時間計）；一粒飼料頂大約 12 分鐘
 // FOOD_FALL_RANGE：每粒飼料跌落嘅速度係 FOOD_FALL 乘以呢個範圍入面嘅隨機數
 // SEE：魚望到幾遠嘅飼料；CHASE_AT：肚餓到幾多先會去搵食
@@ -145,6 +146,7 @@ function inheritTraits(m,d){
 }
 // ---- 性格：calm 平常、shy 膽細、curious 好奇、social 鍾意埋堆 ----
 const PERS=['calm','calm','shy','curious','social'];
+const DREAMS=['*','<3','><>','o','~~','$','zZ'];
 const childPers=(a,b)=>Math.random()<.1?pick(PERS):(Math.random()<.5?a:b).pers;
 
 let wildT=0,fishes=[],shrimps=[],food=[],bubbles=[],weeds=[],jelly,tick=0,showSex=false,night=0;
@@ -202,6 +204,7 @@ class Fish{
     if(this.puff>0){this.puff-=k;sp*=.15}
     // 海馬：公海馬喺育兒袋孵卵，夠鐘就放魚苗出嚟
     if(this.pouch&&(this.pouch.t-=k)<=0){const b=this.pouch.babies;this.pouch=null;return{ev:'birth',babies:b}}
+    if(this.mood()<0)sp*=.75;
     let ev=null,t=null,tv,ease=.02;
     // 每條魚只會揀自己附近、未有其他魚霸咗嘅飼料
     if(this.chew>0){this.chew-=k}
@@ -237,6 +240,12 @@ class Fish{
         this.goal={x:w.x+1,y:floor-rnd(1,Math.max(1.5,w.h)),t:rnd(150,350),hold:true};
       }
       if(K.face&&this.face<=0&&!sleeping&&Math.random()<.002*k)this.face=rnd(40,90);  // 轉正面望住你
+      // 一齊生過仔嘅公乸魚，之後一段時間會結伴游
+      if(this.mate&&(this.bondT-=k)>0&&!this.mate.dead&&fishes.includes(this.mate)&&Math.random()<.04*k){
+        const m=this.mate;if(Math.abs(m.x-this.x)>3)this.want=Math.sign(m.x-this.x);this.ty=m.y+(this.sex==='M'?-1:1);
+      }
+      // 好奇嘅魚記得你成日撳嘅位置，會喺嗰度等你
+      if(this.pers==='curious'&&st.fav&&Math.random()<.0015*k)this.goal={x:st.fav.x,y:st.fav.y,t:rnd(150,300),hold:true};
       if(this.pers==='social'&&Math.random()<.05*k){ // 跟住顏色相近嘅魚游
         const my=shown(this.genes).h;let best=null,bd=15;
         for(const o of fishes){if(o===this||o.dead||o.stage==='egg'||hueDiff(shown(o.genes).h,my)>40)continue;const d=Math.hypot(o.x-this.x,o.y-this.y);if(d<bd){bd=d;best=o}}
@@ -257,7 +266,21 @@ class Fish{
     this.y=clamp(this.y,top+m,floor-1-(R-1-m));
     if(this.traits.aurora&&(this.trail.push({x:this.dir>0?this.x-.5:this.x+L-.5,y:this.y}),this.trail.length>10))this.trail.shift();
     if(sleeping&&Math.random()<.004*k)pop('z',this.head(),this.y-1,'#9fb4ff');
+    // 發夢：瞓覺嗰陣頭頂飄出細細嘅夢
+    if(sleeping&&s!=='fry'&&Math.random()<.0012*k)pop('°o('+pick(DREAMS)+')',this.head(),this.y-1.2,'#b9a8ff');
+    // 表情：開心會唱歌、吹心心；唔開心會「...」
+    if(!sleeping&&!t&&Math.random()<.0008*k){
+      const md=this.mood();
+      if(md>0)pop(Math.random()<.5?'♪':'<3',this.head(),this.y-1,Math.random()<.5?'#ff2bd6':'#ffe600');
+      else if(md<0)pop('...',this.head(),this.y-1,'#8a8fa0');
+    }
     return ev;
+  }
+  // 心情：食飽、後生、唔擠迫就開心；肚餓或者老咗就唔開心
+  mood(){
+    if(this.dead||this.stage==='egg')return 0;
+    if(this.hunger>HUNGRY||this.stage==='old')return -1;
+    return this.hunger<HUNGRY*.4&&fishes.length<TOTAL_MAX*.9?1:0;
   }
   drawY(){return this.dead||this.stage==='egg'?this.y:this.y+Math.sin(this.ph+tick*.05)*((KINDS[this.kind]||{}).bob||.22)}
 }
@@ -405,6 +428,7 @@ cv.addEventListener('pointerdown',e=>{
   if(hit){pests.splice(pests.indexOf(hit),1);pop('*',hit.x,hit.y-1,'#fff');pop('+',hit.x+1,hit.y-1.5,'#39ff6a');return}
   if(y>=rows-3)return;
   drop(x,Math.max(1,y));
+  st.fav=st.fav?{x:st.fav.x*.85+x*.15,y:st.fav.y*.85+Math.max(2,y)*.15}:{x,y:Math.max(2,y)};
   for(const f of fishes){
     if(f.dead||f.stage==='egg')continue;
     const d=Math.hypot(f.x+f.vlen()/2-x,f.y-y);
@@ -434,6 +458,7 @@ function breed(mom){
     babies.push({shape:childShape(mom.shape,dad.shape),pers:childPers(mom,dad),genes,traits,kind:mom.kind,sparkle});
   }
   pop('<3',mom.x,mom.y-1,'#ff2bd6');pop('<3',dad.x,dad.y-1,'#ff2bd6');
+  mom.mate=dad;dad.mate=mom;mom.bondT=dad.bondT=rnd(1500,3000);
   if((KINDS[mom.kind]||{}).pouch){dad.pouch={t:rnd(300,500),babies};return}  // 海馬：卵交畀爸爸
   hatchOut(babies,mom.x,mom.y+1,0);
 }
@@ -606,8 +631,19 @@ function restore(json){
     if(d.jelly)jelly=Object.assign(jelly,d.jelly);
     if([0,12,24].includes(d.clockMode))clockMode=d.clockMode;showClockMode();
     Object.assign(st,d.st||{});st.seen=st.seen||{};if(st.saca)st.seen.saca=true;wildT=+d.wildT||0;hueSeed=+d.hueSeed||hueSeed;food=[];
+    if(Date.now()-(+d.savedAt||Date.now())>WELCOME_AFTER)welcomeBack();
     return true;
   }catch(e){return false}
+}
+// 你耐咗冇嚟：啲魚會一齊游埋嚟玻璃前面，好似認得你
+let welcomed=false;
+function welcomeBack(){
+  if(welcomed)return;welcomed=true;
+  for(const f of fishes){
+    if(f.dead||f.stage==='egg')continue;
+    f.goal={x:cols/2+rnd(-cols*.2,cols*.2),y:rows*.45+rnd(-2,2),t:rnd(200,320),hold:true};
+    setTimeout(()=>pop(f.pers==='shy'?'?':Math.random()<.5?'!':'<3',f.head(),f.y-1,'#fff'),rnd(300,2500));
+  }
 }
 function lsGet(){try{return localStorage.getItem(LS_KEY)}catch(e){return null}}
 function lsSet(v){try{localStorage.setItem(LS_KEY,v)}catch(e){}}

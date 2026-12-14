@@ -67,6 +67,14 @@ Shrimp come in red, orange, yellow, green, blue and purple, and pass their colou
 
 Leftover food on the floor attracts pests. **Hydra** `Y` clings to weeds and eats nearby eggs and fry; **planaria** `~=°°` crawls the sand eating food and eggs. Tap one to remove it.
 
+## Fish with feelings
+
+- **Mood**: a well-fed, young fish in an uncrowded tank is happy and now and then sings `♪` or blows a `<3`; a hungry or old one swims slower and sighs `...`.
+- **Dreams**: at night, sleeping fish drift little dreams above their heads, like `°o(*)` or `°o(<3)`.
+- **Partners**: after a pair breeds, the two swim together for a while.
+- **Your spot**: curious fish learn where you usually tap and sometimes wait there for you.
+- **Welcome back**: after you've been away for 6 hours or more, the fish crowd to the front of the glass to greet you.
+
 ## Desk decoration
 
 A big, dim LED-style clock sits behind the fish, with a blinking colon; it turns from cyan by day to violet at night. On a computer the buttons hide after 20 seconds without input and come back when you move the mouse, so the tank can sit on your desk like a clock.
@@ -149,6 +157,14 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 ## 害蟲
 
 沉底嘅剩飼料會引嚟害蟲。**水螅** `Y` 黐喺水草，會食附近嘅魚卵同魚苗；**渦蟲** `~=°°` 喺沙面爬，偷食飼料同魚卵。撳中就捉走。
+
+## 有感情嘅魚
+
+- **心情**：食飽、後生、個缸唔擠迫就開心，間唔中會唱歌 `♪` 或者吹心心 `<3`；肚餓或者老咗就游得慢，仲會嘆氣 `...`。
+- **發夢**：夜晚瞓覺嘅魚，頭頂會飄出細細嘅夢，例如 `°o(*)`、`°o(<3)`。
+- **伴侶**：一齊生過仔嘅公乸魚，之後一段時間會結伴游。
+- **你嘅位置**：好奇嘅魚會記住你成日撳嘅位置，間唔中喺嗰度等你。
+- **好耐冇見**：你離開 6 個鐘或以上再返嚟，啲魚會一齊游埋嚟玻璃前面望你。
 
 ## 桌面擺設
 
