@@ -1,4 +1,73 @@
-# ASCII 螢光魚缸
+# ASCII Neon Fish Tank
+
+**English** | [廣東話](#廣東話)
+
+A tiny neon aquarium drawn entirely with ASCII characters. The whole game is one `index.html` file — open it in any browser, phone included.
+
+## How to play
+
+- **Tap the water** to drop food there
+- `.*.*.` — sprinkle food at the surface
+- `+ ><>` — add a fish
+- `+ ~(_>` — add a shrimp (shrimp clean up food that sinks to the floor)
+- `♂ ♀` — show each fish's sex
+
+The tank saves itself in your browser and picks up where you left off. While the page is closed, time stands still.
+
+## Life cycle
+
+Egg `o` → fry `-°>` → adult → old (colours fade) → dead `x` (floats to the surface)
+
+A fish gets hungry after about 2 minutes without food (a `?` blinks above it) and starves after about 4. Lifespan is roughly 6–10 minutes of open-page time.
+
+## Genetics
+
+- **Sex**: a well-fed female pairs with the nearest well-fed male of her own kind and lays 1–3 eggs.
+- **Colour**: every fish carries two colour genes. Only the dominant one shows; the other stays hidden. If the two are about equally strong, the colours blend. Each baby gets one gene from each parent, so two red fish can have a blue baby. A baby that looks like neither parent sparkles with a `+` while it is an egg and a fry.
+- **Shape**: tail, body, body length (1–4 segments) and eye are inherited separately, with a 6% mutation chance per part.
+- **Personality**: calm, shy (flees from taps), curious (swims to where you tap) or social (schools with similar colours). Also inherited.
+
+## Rare traits
+
+| Trait | Look | How it appears |
+|---|---|---|
+| Rainbow | colour keeps cycling | 2% mutation |
+| Two-tone | head and tail differ; the tail shows the hidden gene | 5% mutation |
+| Albino | pure white, strong glow | 1% mutation |
+| Ghost | translucent, fades in and out | 1% mutation |
+| Giant / Mini | 1.6× size / tiny | 2% / 3% mutation |
+| Aurora | leaves a trail of colour-cycling dots | 25% when both parents are rainbow |
+| Starlight | sparkles where it swims | 25% when one parent is albino and the other ghost |
+
+Each trait a parent has is passed on with a 50% chance.
+
+## Races
+
+Each race only breeds with its own kind. They arrive as a wild pair.
+
+| Race | Look | Notes |
+|---|---|---|
+| Sacabambaspis | `~<=[°▽°]` | Jawless ancient fish with a triangle mouth; sometimes turns to stare at you `(°▽°)`; also eats food on the floor |
+| Pufferfish | `~<(::°)>` | Inflates to `(#°O°#)` when startled |
+| Eel | `~~~~~~°>` | Long and wavy, stays near the bottom |
+| Lanternfish | `~<(((o>` | Carries a lamp that shines brightest at night |
+| Seahorse | three rows tall | Clings to weeds; the father carries the eggs |
+| Angelfish | three rows tall, with fins | Glides through mid-water |
+| Goldfish | `}}<(((°>` | Big, exaggerated tail wag |
+
+## Day and night
+
+Follows your device's clock. From 8 pm to 5 am the tank dims, stars twinkle, fish sleep (`z`), and the jellyfish and lanternfish glow brighter.
+
+## Tweaking
+
+At the top of the `<script>` in `index.html` there is a block of numbers you can change — lifespan, hunger timers, breeding chance, population caps. Save and reload the page.
+
+---
+
+# 廣東話
+
+[English](#ascii-neon-fish-tank) | **廣東話**
 
 一個用 ASCII 字元畫嘅螢光魚缸小遊戲。成個遊戲就係一個 `index.html`，用瀏覽器打開就玩得，手機都得。
 
