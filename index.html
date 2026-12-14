@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>ASCII 螢光魚缸</title>
+<meta name="claude:search" content="A tiny ASCII-art aquarium game on a black background, with neon-coloured text fish, shrimp and a jellyfish that remembers its fish between visits and follows real day and night. Fish inherit colour, body shape and personality from their parents, with rare rainbow, two-tone, albino, ghost, giant, mini, aurora and starlight fish, plus other races that only breed with their own kind: wide-eyed, triangle-mouthed Sacabambaspis, puffers that inflate, wavy eels, glowing lanternfish, seahorses whose fathers carry the eggs, angelfish and goldfish. Tap the water to drop food; fish have sexes, pair up and lay eggs whose colours blend the parents' like genetics, grow old and die, while shrimp clean up food on the floor. Like a virtual pet fish tank or terminal screensaver.">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#e8faff;--pink:#ff2bd6;--cyan:#29f3ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.3 "JetBrains Mono",ui-monospace,Menlo,monospace;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#tank{flex:1;position:relative;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ctl{display:flex;gap:10px;padding:10px 12px}
+#ctl button{flex:1;min-height:52px;white-space:pre;font:700 15px "JetBrains Mono",ui-monospace,monospace;background:#000;color:var(--c);border:2px solid var(--c);border-radius:10px;box-shadow:0 0 10px var(--c),inset 0 0 8px var(--c);text-shadow:0 0 6px var(--c)}
+#ctl button:active,#ctl button[aria-pressed=true]{background:var(--c);color:#000;text-shadow:none}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+<div id="app">
+  <div id="tank"><canvas id="cv"></canvas></div>
+  <div id="ctl">
+    <button id="feed" style="--c:#ffe600" aria-label="餵魚">.*.*.</button>
+    <button id="add" style="--c:#29f3ff" aria-label="加魚">+ ><></button>
+    <button id="addShrimp" style="--c:#ff8a3d" aria-label="加蝦">+ ~(_></button>
+    <button id="sexBtn" style="--c:#ff2bd6" aria-label="標性別" aria-pressed="false">♂ ♀</button>
+  </div>
+</div>
+<script>
+{
+// ---- 可以自己改嘅數字（1 tick ≈ 0.08 秒）----
+const HATCH=150, GROW_UP=750, LIFE=[4500,7500], OLD_AT=0.8,
+      HUNGRY=1500, STARVE=3000, FOOD_VALUE=500, BREED=1/1000,
+      MAX_FISH=30, KIND_CAP=6, TOTAL_MAX=44, START=6, MAX_SHRIMP=6, START_SHRIMP=2,
+      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_LAST=900, WILD_EVERY=1800, MUTATE_BIG=.03,
+      SEE=10, CHASE_AT=300, SHAPE_MUTATE=.06;
+// SEE：魚望到幾遠嘅飼料；CHASE_AT：肚餓到幾多先會去搵食
+
+// ---- 外形基因：魚尾 + 身（重複 len 節）+ 眼 + 嘴 ----
+const TAILS=["><","}<",">=","~<","-<",")<"], BODIES=["(","{",")","[","#"], EYES=["°","o","@","*"];
+const WAG={">":"-","}":")","~":"-","-":"~",")":"}"};   // 擺尾嗰格，尾巴第一個字變做咩
+// ---- 種族：每個種族有自己嘅樣同習性，只會同同類生仔 ----
+// adult/fry：兩格擺尾動畫（向右嘅樣，向左自動鏡像）；多行嘅用陣列，mid 係有眼嗰行
+// § 係眼；hue：野生嗰陣嘅顏色範圍；speed：速度倍數；low：鍾意喺底層
+const KINDS={
+  saca:{adult:["~<=[§▽§]","-<=[§▽§]"],fry:["~[§▽§]","-[§▽§]"],face:"(§▽§)",eye:'°',hue:[190,230],speed:.7,low:true,floorFood:true},
+  puffer:{adult:["~<(::§)>","-<(::§)>"],puffed:"(#§O§#)",eye:'°',hue:[40,70],speed:.6},
+  eel:{adult:["~~~~~~§>","-~-~-~§>"],eye:'°',hue:[90,160],speed:.8,low:true,bob:.5},
+  lantern:{adult:["~<(((§>","-<(((§>"],eye:'o',hue:[200,260],speed:.9,lamp:true},
+  seahorse:{adult:[["(§>"," )"," ~"],["(§>"," )"," ,"]],pregnant:[["(§>"," D"," ~"],["(§>"," D"," ,"]],mid:0,eye:'°',hue:[280,330],speed:.35,weeds:true,pouch:true},
+  angel:{adult:[["  |\\  ","><| §>","  |/  "],["  |\\  ","-<| §>","  |/  "]],mid:1,eye:'°',hue:[0,360],speed:.6,mid_water:true,glidey:true},
+  goldfish:{adult:["}}<(((§>","))<(((§>"],eye:'°',hue:[18,45],speed:.7,wagx:2},
+};
+const SPECIAL=Object.keys(KINDS);
+const FRY=["-§>","~§>"], SAND=".,.:'.,.:.,'.,:.";
+const SHRIMP=[["~(_>","~(,>"],["<_)~","<,)~"]];
+const MIR={'<':'>','>':'<','(':')',')':'(','{':'}','}':'{','[':']',']':'[','/':'\\','\\':'/'};
+const mirror=s=>[...s].reverse().map(c=>MIR[c]||c).join('');
+const rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), tank=document.getElementById('tank');
+const $=id=>document.getElementById(id);
+
+let W=0,H=0,cols=40,rows=20,cw=9,lh=16,fs=15,FONT='';
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  W=tank.clientWidth;H=tank.clientHeight;
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  fs=W<500?14:18;FONT=`700 ${fs}px "JetBrains Mono",ui-monospace,Menlo,monospace`;ctx.font=FONT;
+  cw=ctx.measureText('M').width;lh=fs*1.25;
+  cols=Math.floor(W/cw);rows=Math.floor(H/lh);
+}
+const ro=new ResizeObserver(resize);ro.observe(tank);resize();
+document.fonts&&document.fonts.ready.then(resize);
+const floorY=()=>rows-2;
+
+// ---- 顏色基因：兩個等位基因，顯示顯性嗰個，另一個收埋 ----
+let hueSeed=Math.random()*360;
+const allele=(h=rnd(0,360))=>({h,l:rnd(56,68),dom:Math.random()});
+const freshGenes=()=>[allele(hueSeed=(hueSeed+137.5)%360),allele()];
+const hueDiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d};
+function blendHue(a,b){
+  const ra=a*Math.PI/180,rb=b*Math.PI/180,x=Math.cos(ra)+Math.cos(rb),y=Math.sin(ra)+Math.sin(rb);
+  return Math.hypot(x,y)<.2?a:(Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+function shown(g){const[a,b]=g;if(Math.abs(a.dom-b.dom)<.12)return{h:blendHue(a.h,b.h),l:(a.l+b.l)/2};return a.dom>b.dom?a:b}
+function hidden(g){const s=shown(g);return s===g[0]?g[1]:s===g[1]?g[0]:null}
+function mutate(a){
+  const big=Math.random()<MUTATE_BIG;
+  return{h:big?rnd(0,360):(a.h+rnd(-10,10)+360)%360,l:clamp(a.l+rnd(-3,3),50,72),dom:clamp(a.dom+rnd(-.1,.1),0,1)};
+}
+const css=g=>`hsl(${g.h|0},100%,${g.l|0}%)`;
+const freshShape=()=>({tail:pick(TAILS),body:pick(BODIES),len:1+Math.floor(Math.random()*4),eye:pick(EYES)});
+function childShape(a,b){
+  const m=(k,list)=>Math.random()<SHAPE_MUTATE?pick(list):(Math.random()<.5?a:b)[k];
+  let len=(Math.random()<.5?a:b).len;if(Math.random()<SHAPE_MUTATE)len+=Math.random()<.5?-1:1;
+  return{tail:m('tail',TAILS),body:m('body',BODIES),len:clamp(len,1,4),eye:m('eye',EYES)};
+}
+// ---- 稀有特徵（數字係每粒卵自己突變出嚟嘅機會）----
+const TRAITS={rainbow:.02,twotone:.05,albino:.01,ghost:.01,giant:.02,mini:.03};
+function rollTraits(m=1){const t={};for(const k in TRAITS)if(Math.random()<TRAITS[k]*m)t[k]=true;fixSize(t);return t}
+function fixSize(t){if(t.giant&&t.mini)delete t[Math.random()<.5?'giant':'mini']}
+function inheritTraits(m,d){
+  const t={};
+  for(const k of [...Object.keys(TRAITS),'aurora','starlight'])
+    if((m.traits[k]&&Math.random()<.5)||(d.traits[k]&&Math.random()<.5)||Math.random()<(TRAITS[k]||0))t[k]=true;
+  // 隱藏組合：父母都係彩虹 → 極光魚；一個白化一個幽靈 → 星光魚
+  if(m.traits.rainbow&&d.traits.rainbow&&Math.random()<.25)t.aurora=true;
+  const ag=(m.traits.albino&&d.traits.ghost)||(m.traits.ghost&&d.traits.albino);
+  if(ag&&Math.random()<.25)t.starlight=true;
+  fixSize(t);return t;
+}
+// ---- 性格：calm 平常、shy 膽細、curious 好奇、social 鍾意埋堆 ----
+const PERS=['calm','calm','shy','curious','social'];
+const childPers=(a,b)=>Math.random()<.1?pick(PERS):(Math.random()<.5?a:b).pers;
+
+let wildT=0,fishes=[],shrimps=[],food=[],bubbles=[],weeds=[],jelly,tick=0,showSex=false,night=0;
+const st={born:0,old:0,starve:0,seen:{}};
+const fx=[];function pop(s,x,y,c){fx.push({s,x,y,c,t:0})}
+
+class Fish{
+  constructor(x,y,o={}){
+    this.shape=o.shape??freshShape();
+    this.genes=o.genes??freshGenes();this.traits=o.traits??rollTraits();this.sparkle=false;
+    this.pers=o.pers??pick(PERS);this.kind=o.kind??'fish';this.face=0;this.puff=0;this.pouch=null;
+    this.sex=o.sex??(Math.random()<.5?'M':'F');
+    this.x=x;this.y=y;this.ty=y;this.dir=Math.random()<.5?-1:1;this.want=this.dir;this.vx=0;
+    this.speed=rnd(...FISH_SPEED);this.age=o.age??0;this.life=rnd(...LIFE);
+    this.hunger=rnd(0,300);this.dead=false;this.deadT=0;this.cause='';
+    this.ph=rnd(0,6.3);this.glide=0;this.wag=0;this.chew=0;this.target=null;this.goal=null;this.trail=[];
+  }
+  get stage(){
+    if(this.dead)return'dead';if(this.age<HATCH)return'egg';
+    if(this.age<GROW_UP)return'fry';return this.age<this.life*OLD_AT?'adult':'old';
+  }
+  get scale(){const s=this.stage;return s==='egg'||s==='fry'?1:this.traits.giant?1.6:this.traits.mini?.7:1}
+  art(){
+    if(this.stage==='egg')return'o';
+    const K=KINDS[this.kind],eye=this.dead?'x':K?K.eye:this.shape.eye,fr=this.dead?0:Math.floor(this.wag)%2;
+    let a;
+    if(K){
+      if(K.face&&this.face>0&&!this.dead)a=K.face;
+      else if(K.puffed&&this.puff>0&&!this.dead)a=K.puffed;
+      else if(this.age<GROW_UP)a=(K.fry||FRY)[fr];
+      else a=((this.pouch&&K.pregnant)||K.adult)[fr];
+    }else if(this.age<GROW_UP)a=FRY[fr];
+    else{
+      const sh=this.shape,t=fr?(WAG[sh.tail[0]]||sh.tail[0])+sh.tail[1]:sh.tail;
+      a=t+sh.body.repeat(sh.len)+'§>';
+    }
+    const o=r=>(this.dir>0?r:mirror(r)).replaceAll('§',eye);
+    return Array.isArray(a)?a.map(o):o(a);
+  }
+  rows(){const a=this.art();return Array.isArray(a)?a:[a]}
+  mid(){const a=this.art();return Array.isArray(a)?(KINDS[this.kind].mid||0):0}
+  vlen(){return Math.max(...this.rows().map(r=>r.length))*this.scale}
+  head(){return this.dir>0?this.x+this.vlen()-1:this.x}
+  update(k){
+    const top=1,floor=floorY();
+    if(this.dead){this.vx*=.95;if(this.y>top)this.y-=.05*k;else this.deadT+=k;return this.deadT>150?'gone':null}
+    this.age+=k;const s=this.stage;
+    if(s==='egg'){if(this.y<floor)this.y+=.1*k;return null}
+    this.hunger+=k;
+    if(this.age>=this.life||this.hunger>=STARVE){if(this.target)this.target.claim=null;this.target=null;this.dead=true;this.cause=this.age>=this.life?'老死':'餓死';return'died'}
+    const K=KINDS[this.kind]||{};
+    let sp=this.speed*(s==='fry'?1.3:s==='old'?.6:1)*(this.traits.giant?.8:this.traits.mini?1.2:1)*(K.speed||1);
+    const low=K.floorFood?floor+.5:floor-.5;  // Sacabambaspis 沉底嘅飼料都食
+    if(this.face>0)this.face-=k;
+    if(this.puff>0){this.puff-=k;sp*=.15}
+    // 海馬：公海馬喺育兒袋孵卵，夠鐘就放魚苗出嚟
+    if(this.pouch&&(this.pouch.t-=k)<=0){const b=this.pouch.babies;this.pouch=null;return{ev:'birth',babies:b}}
+    let ev=null,t=null,tv,ease=.02;
+    // 每條魚只會揀自己附近、未有其他魚霸咗嘅飼料
+    if(this.chew>0){this.chew-=k}
+    else if(this.hunger>CHASE_AT){
+      const h=this.head(),d=f=>Math.hypot(f.x-h,(f.y-this.y)*1.5);
+      if(this.target&&(!food.includes(this.target)||this.target.y>=low||(this.target.claim&&this.target.claim!==this)))this.target=null;
+      for(const f of food){
+        if(f.y>=low||(f.claim&&f.claim!==this)||d(f)>SEE)continue;
+        if(!this.target||d(f)<d(this.target)-2){if(this.target)this.target.claim=null;this.target=f;f.claim=this}
+      }
+      t=this.target;
+    }else if(this.target){this.target.claim=null;this.target=null}
+    const sleeping=night>.5&&!t&&!this.goal;
+    if(t){
+      const dx=t.x-this.head();
+      tv=Math.sign(dx)*Math.min(Math.abs(dx)*.04+.03,sp*2.5);
+      this.ty=t.y;ease=.06;
+      this.face=0;
+      if(Math.abs(dx)<1.2&&Math.abs(t.y-this.y)<(K.floorFood?1.3:.8)){food.splice(food.indexOf(t),1);this.target=null;this.chew=rnd(40,80);this.hunger=Math.max(0,this.hunger-FOOD_VALUE);ev='ate'}
+    }else if(this.goal){ // 好奇游埋嚟／膽細走開
+      const g=this.goal;g.t-=k;
+      const dx=g.x-(this.x+this.vlen()/2);
+      if(g.flee){tv=-Math.sign(dx||1)*sp*(this.puff>0?1:3);this.ty=clamp(this.y+(this.y<g.y?-3:3),top+1,floor-1)}
+      else{tv=Math.abs(dx)>1?Math.sign(dx)*sp*2:0;this.ty=g.y}
+      ease=.04;if(g.t<=0)this.goal=null;
+    }else{
+      if(Math.random()<.004*k)this.want*=-1;
+      if(Math.random()<(K.glidey?.009:.003)*k)this.glide=rnd(40,140);
+      if(this.glide>0)this.glide-=k;
+      if(Math.random()<.01*k)this.ty=this.pers==='shy'||K.low?rnd(floor-5,floor-1):K.mid_water?rnd(top+3,floor-5):rnd(top+1,floor-2);
+      if(K.weeds&&weeds.length&&Math.random()<.003*k){ // 海馬用條尾捲住水草
+        const w=weeds.reduce((b,w)=>Math.abs(w.x-this.x)<Math.abs(b.x-this.x)?w:b);
+        this.goal={x:w.x+1,y:floor-rnd(1,Math.max(1.5,w.h)),t:rnd(150,350),hold:true};
+      }
+      if(K.face&&this.face<=0&&!sleeping&&Math.random()<.002*k)this.face=rnd(40,90);  // 轉正面望住你
+      if(this.pers==='social'&&Math.random()<.05*k){ // 跟住顏色相近嘅魚游
+        const my=shown(this.genes).h;let best=null,bd=15;
+        for(const o of fishes){if(o===this||o.dead||o.stage==='egg'||hueDiff(shown(o.genes).h,my)>40)continue;const d=Math.hypot(o.x-this.x,o.y-this.y);if(d<bd){bd=d;best=o}}
+        if(best&&bd>3){this.want=Math.sign(best.x-this.x)||this.want;this.ty=best.y+rnd(-1,1)}
+      }
+      tv=this.want*sp*(this.glide>0||this.chew>0?.25:1)*(sleeping?.2:1)*(this.face>0?0:1);
+      if(s==='adult'&&this.sex==='F'&&this.hunger<600&&!sleeping&&Math.random()<BREED*k)ev='egg';
+    }
+    const L=this.vlen();
+    if(this.x<1.5){this.want=1;if(tv<0&&!t)tv=-tv}
+    if(this.x+L>cols-1.5){this.want=-1;if(tv>0&&!t)tv=-tv}
+    this.vx+=(tv-this.vx)*Math.min(1,.04*k);
+    this.x=clamp(this.x+this.vx*k,0,Math.max(0,cols-L));
+    if(Math.abs(this.vx)>.012)this.dir=Math.sign(this.vx);
+    this.y+=(this.ty-this.y)*Math.min(1,ease*k);
+    this.wag+=(.03+Math.abs(this.vx)*1.2)*k*(K.wagx||1);
+    const R=this.rows().length,m=this.mid();
+    this.y=clamp(this.y,top+m,floor-1-(R-1-m));
+    if(this.traits.aurora&&(this.trail.push({x:this.dir>0?this.x-.5:this.x+L-.5,y:this.y}),this.trail.length>10))this.trail.shift();
+    if(sleeping&&Math.random()<.004*k)pop('z',this.head(),this.y-1,'#9fb4ff');
+    return ev;
+  }
+  drawY(){return this.dead||this.stage==='egg'?this.y:this.y+Math.sin(this.ph+tick*.05)*((KINDS[this.kind]||{}).bob||.22)}
+}
+
+class Shrimp{
+  constructor(){
+    this.x=rnd(1,Math.max(2,cols-5));this.dir=Math.random()<.5?-1:1;this.speed=rnd(.04,.08);
+    this.pause=0;this.color=`hsl(${rnd(8,28)|0},100%,64%)`;
+  }
+  update(k){
+    const floor=floorY();
+    if(this.pause>0){this.pause-=k;return null}
+    let ev=null;
+    const settled=food.filter(f=>f.y>=floor-.01);
+    if(settled.length){
+      const m=this.x+1.5,t=settled.reduce((b,f)=>Math.abs(f.x-m)<Math.abs(b.x-m)?f:b),dx=t.x-m;
+      if(Math.abs(dx)<1){food.splice(food.indexOf(t),1);this.pause=rnd(20,40);ev='ate'}
+      else{this.dir=Math.sign(dx);this.x+=this.dir*Math.min(Math.abs(dx),this.speed*1.8*k)}
+    }else{
+      if(Math.random()<.005*k)this.dir*=-1;
+      if(Math.random()<.004*k)this.pause=rnd(30,100);
+      this.x+=this.dir*this.speed*k*(night>.5?.4:1);
+    }
+    if(this.x<0){this.x=0;this.dir=1}
+    if(this.x+4>cols){this.x=cols-4;this.dir=-1}
+    return ev;
+  }
+  art(){return SHRIMP[this.dir>0?0:1][this.pause>0||Math.floor(tick/5)%2?1:0]}
+}
+
+function spawnWild(kind){
+  const special=kind!=='fish';
+  if(special&&fishes.filter(f=>f.kind===kind).length+2>KIND_CAP+2)kind='fish';
+  const n=kind!=='fish'?2:1;
+  if(fishes.length+n>TOTAL_MAX||(kind==='fish'&&fishes.filter(f=>f.kind==='fish').length>=MAX_FISH))return;
+  const K=KINDS[kind],side=Math.random()<.5,g=K?allele(rnd(...K.hue)):null;
+  for(let i=0;i<n;i++){
+    const f=adult(K?(i?'M':'F'):undefined);
+    f.genes=K?[{...g,h:(g.h+rnd(-8,8)+360)%360,l:rnd(58,66)},allele()]:[allele(),allele()];f.traits=rollTraits(2);
+    if(K){f.kind=kind;const fl=floorY();f.y=K.low?rnd(fl-6,fl-2):rnd(3,Math.max(4,fl-4));f.ty=f.y}
+    const L=f.vlen();f.x=side?0:Math.max(0,cols-L-i*2);f.want=f.dir=side?1:-1;f.vx=f.dir*.1;
+    fishes.push(f);pop('+',f.x,f.y-1,'#fff');
+  }
+  if(K)st.seen[kind]=true;
+}
+const adult=sex=>new Fish(rnd(1,Math.max(2,cols-12)),rnd(2,Math.max(3,rows-6)),{age:GROW_UP+rnd(0,1500),sex});
+function freshTank(){
+  fishes=[];shrimps=[];food=[];
+  weeds=Array.from({length:Math.max(3,cols/8|0)},()=>({x:Math.floor(rnd(1,cols-2)),h:Math.floor(rnd(3,7))}));
+  for(let i=0;i<START;i++)fishes.push(adult(i%2?'M':'F'));
+  for(let i=0;i<START_SHRIMP;i++)shrimps.push(new Shrimp());
+  jelly={x:rnd(4,Math.max(5,cols-6)),y:rnd(3,Math.max(4,rows/2)),vy:0,vx:rnd(-.02,.02)};
+}
+freshTank();
+
+function drop(x,y){for(let i=0;i<3;i++)food.push({x:clamp(Math.round(x+rnd(-2,2)),1,cols-2),y,t:0})}
+$('feed').addEventListener('click',()=>drop(rnd(2,cols-3),1));
+$('add').addEventListener('click',()=>{
+  if(fishes.length>=MAX_FISH)return;
+  const f=adult();fishes.push(f);pop('+',f.x,f.y-1,'#29f3ff');
+});
+$('addShrimp').addEventListener('click',()=>{
+  if(shrimps.length>=MAX_SHRIMP)return;
+  const s=new Shrimp();shrimps.push(s);pop('+',s.x+1,floorY()-1,'#ff8a3d');
+});
+$('sexBtn').addEventListener('click',e=>{showSex=!showSex;e.currentTarget.setAttribute('aria-pressed',showSex)});
+cv.addEventListener('pointerdown',e=>{
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/cw,y=(e.clientY-r.top)/lh;
+  if(y>=rows-3)return;
+  drop(x,Math.max(1,y));
+  for(const f of fishes){
+    if(f.dead||f.stage==='egg')continue;
+    const d=Math.hypot(f.x+f.vlen()/2-x,f.y-y);
+    if(f.kind==='saca'&&d<15&&!f.target)f.face=rnd(60,100);
+    if(f.kind==='puffer'&&d<12&&f.puff<=0){f.puff=rnd(90,140);pop('!',f.head(),f.y-1,'#fff')}  // 河豚嚇親會脹
+    if(f.pers==='curious'&&d<20)f.goal={x,y,t:90,flee:false};
+    if(f.pers==='shy'&&d<12){f.goal={x,y,t:60,flee:true};pop('!',f.head(),f.y-1,'#fff')}
+  }
+});
+
+function breed(mom){
+  const dads=fishes.filter(f=>f.sex==='M'&&f.kind===mom.kind&&f.stage==='adult'&&f.hunger<900&&!f.pouch);
+  if(!dads.length)return;
+  const dad=dads.reduce((b,f)=>Math.hypot(f.x-mom.x,f.y-mom.y)<Math.hypot(b.x-mom.x,b.y-mom.y)?f:b);
+  // 每個種族各自有上限：普通魚最多 MAX_FISH-4，其他種族各 KIND_CAP；全缸最多 TOTAL_MAX
+  const same=fishes.filter(f=>f.kind===mom.kind).length,cap=mom.kind==='fish'?MAX_FISH-4:KIND_CAP;
+  const n=Math.min(1+Math.floor(Math.random()*3),cap-same,TOTAL_MAX-fishes.length);
+  if(n<=0)return;
+  const babies=[];
+  for(let i=0;i<n;i++){
+    const pickA=f=>f.genes[Math.random()<.5?0:1];
+    const genes=[mutate(pickA(mom)),mutate(pickA(dad))],traits=inheritTraits(mom,dad);
+    const bh=shown(genes).h;
+    const sparkle=(hueDiff(bh,shown(mom.genes).h)>45&&hueDiff(bh,shown(dad.genes).h)>45)||Object.keys(traits).some(k=>!mom.traits[k]&&!dad.traits[k]);
+    babies.push({shape:childShape(mom.shape,dad.shape),pers:childPers(mom,dad),genes,traits,kind:mom.kind,sparkle});
+  }
+  pop('<3',mom.x,mom.y-1,'#ff2bd6');pop('<3',dad.x,dad.y-1,'#ff2bd6');
+  if((KINDS[mom.kind]||{}).pouch){dad.pouch={t:rnd(300,500),babies};return}  // 海馬：卵交畀爸爸
+  hatchOut(babies,mom.x,mom.y+1,0);
+}
+function hatchOut(babies,x,y,age){
+  for(const b of babies){
+    if(fishes.length>=TOTAL_MAX)break;
+    const f=new Fish(clamp(x+rnd(-2,2),0,cols-2),y,{...b,age});f.sparkle=b.sparkle;
+    fishes.push(f);st.born++;
+  }
+}
+
+// 日夜：跟真實時間，7am–6pm 日頭，8pm–5am 夜晚，中間慢慢轉
+function nightLevel(){
+  const d=new Date(),h=d.getHours()+d.getMinutes()/60;
+  if(h>=7&&h<18)return 0;if(h>=20||h<5)return 1;
+  return h<7?(7-h)/2:(h-18)/2;
+}
+
+function step(k){
+  const floor=floorY();
+  if(tick%50<k)night=nightLevel();
+  for(const f of fx.slice()){f.t+=k;f.y-=.03*k;if(f.t>50)fx.splice(fx.indexOf(f),1)}
+  for(const f of food.slice()){if(f.y<floor){f.y=Math.min(floor,f.y+FOOD_FALL*k);f.x=clamp(f.x+Math.sin(tick*.05+f.y)*.01*k,1,cols-2)}else{f.claim=null;if((f.t+=k)>FOOD_LAST)food.splice(food.indexOf(f),1)}}
+  for(const f of fishes.slice()){
+    let ev=f.update(k);
+    if(ev&&ev.ev==='birth'){hatchOut(ev.babies,f.x,f.y,HATCH);pop('+',f.x,f.y-1,'#fff');ev=null}
+    if(ev==='ate')bubbles.push({x:f.head(),y:f.y-1});
+    else if(ev==='egg')breed(f);
+    else if(ev==='died'){f.cause==='老死'?st.old++:st.starve++}
+    else if(ev==='gone')fishes.splice(fishes.indexOf(f),1);
+    else if(!f.dead&&f.stage!=='egg'&&Math.random()<.006*k)bubbles.push({x:f.head(),y:f.y-1});
+    if(f.chew>0&&Math.random()<.05*k)pop('.',f.head()+f.dir,f.y+.3,'#ffe600');
+    if(f.traits.starlight&&!f.dead&&f.stage!=='egg'&&Math.random()<.04*k)pop(Math.random()<.5?'+':'.',f.x+rnd(0,f.vlen()),f.y+rnd(-.5,.8),'#fff');
+  }
+  // 野生魚：未見過嘅種族會一對對咁快啲游入嚟，之後隨機
+  const unseen=SPECIAL.filter(x=>!st.seen[x]);
+  if((wildT+=k)>(unseen.length?600:WILD_EVERY)){wildT=0;spawnWild(unseen.length?unseen[0]:Math.random()<.45?pick(SPECIAL):'fish')}
+  for(const s of shrimps)if(s.update(k)==='ate'&&Math.random()<.5)bubbles.push({x:s.x+1,y:floor-1});
+  if(Math.random()<.01*k&&jelly.vy>=0)jelly.vy=-.12;
+  jelly.vy=Math.min(.02,jelly.vy+.002*k);jelly.y=clamp(jelly.y+jelly.vy*k,2,floor-4);
+  jelly.x+=jelly.vx*k;if(jelly.x<1||jelly.x>cols-4)jelly.vx*=-1;
+  if(Math.random()<.12*k*(1-night*.6))bubbles.push({x:Math.floor(rnd(1,cols-2)),y:floor});
+  for(const b of bubbles.slice()){b.y-=.3*k;if(b.y<1)bubbles.splice(bubbles.indexOf(b),1)}
+  tick+=k;
+}
+
+function text(s,x,y,color,glow=8,alpha=1,sc=1){
+  ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=glow;
+  if(sc===1)return ctx.fillText(s,x*cw,y*lh+lh*.8);
+  ctx.save();ctx.translate(x*cw,y*lh+lh*(.5+.3*sc));ctx.scale(sc,sc);ctx.fillText(s,0,0);ctx.restore();
+}
+const spin=(f,off=0)=>`hsl(${(tick*4+f.ph*57+off)%360|0},100%,65%)`;
+function colorOf(f){
+  if(f.traits.rainbow||f.traits.aurora)return spin(f);
+  if(f.traits.albino||f.traits.starlight)return'#f4fbff';
+  return css(shown(f.genes));
+}
+function tailColor(f){
+  if(f.traits.rainbow||f.traits.aurora)return spin(f,140);
+  const h=hidden(f.genes),g=shown(f.genes);
+  return h?css(h):css({h:(g.h+150)%360,l:g.l});
+}
+function drawFish(f,y){
+  const s=f.stage,rs=f.rows(),m=f.mid(),sc=f.scale;
+  if(s==='dead'){rs.forEach((r,i)=>text(r,f.x,y+(i-m)*sc,'#777',0,.8,sc));return}
+  if(f.traits.aurora)f.trail.forEach((p,i)=>text(i%2?'·':'.',p.x,p.y+.1,spin(f,i*25),10,(i+1)/f.trail.length*.8));
+  const old=s==='old',glow=f.traits.albino||f.traits.starlight?18:old?2:10,c=colorOf(f);
+  let a=old?.5:1;
+  if(f.traits.ghost)a*=.35+.25*Math.sin(tick*.08+f.ph);
+  const two=f.traits.twotone&&s!=='egg',tc=two?tailColor(f):c;
+  rs.forEach((r,i)=>{
+    const yy=y+(i-m)*sc;
+    if(two&&r.length>2){
+      const n=r.length,cut=f.dir>0?Math.floor(n/2):n-Math.floor(n/2);
+      text(r.slice(0,cut),f.x,yy,f.dir>0?tc:c,glow,a,sc);
+      text(r.slice(cut),f.x+cut*sc,yy,f.dir>0?c:tc,glow,a,sc);
+    }else text(r,f.x,yy,c,glow,a,sc);
+  });
+}
+const stars=Array.from({length:14},()=>({x:Math.random(),y:Math.random()*.25,p:rnd(0,6)}));
+function draw(){
+  ctx.font=FONT;ctx.clearRect(0,0,W,H);
+  const floor=floorY(),frame=Math.floor(tick/10)%2;
+  if(night>0)for(const s of stars)text(Math.sin(tick*.05+s.p)>.3?'+':'.',s.x*cols,s.y*rows+1,'#cfd8ff',4,night*.35);
+  for(const w of weeds)for(let i=0;i<w.h;i++){const p=(i+frame)%2;text(p?')':'(',w.x+p,floor-i,'#39ff6a',6,.8)}
+  for(const b of bubbles){const c=b.y<rows*.3?'O':b.y<rows*.6?'o':b.y<rows*.8?'°':'.';text(c,b.x,b.y,'#29f3ff',6,.6)}
+  for(const f of food)text('*',f.x,f.y,'#ffe600',10,f.y>=floor?.7:1);
+  for(const s of shrimps)text(s.art(),s.x,floor,s.color,8);
+  for(const f of fishes){
+    const s=f.stage,y=f.drawY();
+    drawFish(f,y);
+    if(f.sparkle&&(s==='egg'||s==='fry')&&Math.floor(tick/4)%2)text('+',f.x+rnd(-1,2),y-1,'#fff',14);
+    if(showSex&&s!=='egg'&&s!=='dead'){const tail=f.dir>0?f.x:f.x+f.vlen()-1;text(f.sex==='M'?'♂':'♀',tail,y-1,f.sex==='M'?'#29f3ff':'#ff2bd6',6,.9)}
+    if(!f.dead&&f.hunger>HUNGRY&&Math.floor(tick/6)%2)text('?',f.head(),y-1,'#ffe600',8);
+  }
+  text(SAND.repeat(Math.ceil(cols/SAND.length)+1).slice(0,cols),0,rows-1,'#b45cff',6,.9);
+  // 夜晚：成個缸暗落嚟，水母照發光
+  if(night>0){ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.fillStyle=`rgba(0,0,12,${night*.5})`;ctx.fillRect(0,0,W,H)}
+  const jc='hsl(285,100%,78%)',pulse=jelly.vy<0,jg=10+night*14;
+  text(pulse?'(~)':'(‾)',jelly.x,jelly.y,jc,jg,.75+night*.2);text(pulse?'/|\\':')|(',jelly.x,jelly.y+1,jc,jg-2,.6+night*.2);
+  // 燈籠魚頭頂盞燈，夜晚特別光
+  for(const f of fishes)if((KINDS[f.kind]||{}).lamp&&!f.dead&&f.age>=GROW_UP)text('*',f.head()+f.dir*.5,f.drawY()-.9,'#d8ff6a',12+night*22,.75+night*.25);
+  for(const f of fx)text(f.s,f.x,f.y,f.c,10,1-f.t/50);
+  ctx.globalAlpha=1;ctx.shadowBlur=0;
+}
+
+// ---- 記住個魚缸：存喺 Claude 嘅資料庫（唔得就存喺呢部機）----
+const FISH_KEYS=['kind','face','puff','pouch','shape','genes','traits','pers','sex','x','y','ty','dir','want','vx','speed','age','life','hunger','dead','deadT','cause','ph','glide','wag','chew','sparkle'];
+const LS_KEY='ascii-fishtank-v1';
+function snapshot(){
+  return JSON.stringify({v:1,savedAt:Date.now(),st,wildT,hueSeed,
+    fishes:fishes.map(f=>Object.fromEntries(FISH_KEYS.map(k=>[k,f[k]]))),
+    shrimps:shrimps.map(s=>({x:s.x,dir:s.dir,speed:s.speed,color:s.color})),
+    weeds,jelly});
+}
+function restore(json){
+  try{
+    const d=JSON.parse(json);if(!d||d.v!==1||!Array.isArray(d.fishes))return false;
+    fishes=d.fishes.map(o=>{const f=new Fish(0,0);Object.assign(f,o);f.trail=[];f.target=null;f.goal=null;
+      f.x=clamp(+f.x||0,0,Math.max(0,cols-f.vlen()));f.y=clamp(+f.y||2,1,floorY()-1);return f});
+    shrimps=(d.shrimps||[]).map(o=>{const s=new Shrimp();Object.assign(s,o);s.x=clamp(+s.x||0,0,Math.max(0,cols-4));return s});
+    if(Array.isArray(d.weeds))weeds=d.weeds.map(w=>({x:clamp(w.x|0,1,Math.max(1,cols-2)),h:w.h|0}));
+    if(d.jelly)jelly=Object.assign(jelly,d.jelly);
+    Object.assign(st,d.st||{});st.seen=st.seen||{};if(st.saca)st.seen.saca=true;wildT=+d.wildT||0;hueSeed=+d.hueSeed||hueSeed;food=[];
+    return true;
+  }catch(e){return false}
+}
+function lsGet(){try{return localStorage.getItem(LS_KEY)}catch(e){return null}}
+function lsSet(v){try{localStorage.setItem(LS_KEY,v)}catch(e){}}
+
+let dbRef=null,canSaveDb=false,saving=false;
+const local=lsGet();if(local)restore(local);
+async function saveNow(){
+  const json=snapshot();lsSet(json);
+  if(!dbRef||!canSaveDb||saving)return;
+  saving=true;
+  try{await dbRef.set({json,savedAt:Date.now()})}catch(e){}
+  saving=false;
+}
+(async()=>{
+  try{
+    if(!window.claude||!window.claude.use)return;
+    const db=await window.claude.use('db');if(!db)return;
+    dbRef=db.doc('tank/state');
+    const snap=await Promise.race([dbRef.get(),new Promise((_,no)=>setTimeout(()=>no('timeout'),10000))]);
+    if(snap.exists){
+      const d=snap.data(),lt=(()=>{try{return JSON.parse(local||'{}').savedAt||0}catch(e){return 0}})();
+      if(d&&typeof d.json==='string'&&(d.savedAt||0)>=lt)restore(d.json);
+      canSaveDb=true;
+    }else if(!(snap.metadata&&snap.metadata.fromCache))canSaveDb=true;
+  }catch(e){dbRef=null}
+})();
+setInterval(saveNow,15000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
+addEventListener('pagehide',saveNow);
+
+let last=performance.now();
+function loop(now){
+  const k=Math.min(3,(now-last)/80);last=now;
+  step(k);draw();requestAnimationFrame(loop);
+}
+night=nightLevel();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
