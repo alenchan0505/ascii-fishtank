@@ -132,6 +132,7 @@ function childShape(a,b){
 }
 // ---- 稀有特徵（數字係每粒卵自己突變出嚟嘅機會）----
 const TRAITS={rainbow:.02,twotone:.05,albino:.02,ghost:.02,giant:.02,mini:.03};
+const STAR_PAIR=.5, STAR_ONE=.05, STAR_ANY=.005;
 function rollTraits(m=1){const t={};for(const k in TRAITS)if(Math.random()<TRAITS[k]*m)t[k]=true;fixSize(t);return t}
 function fixSize(t){if(t.giant&&t.mini)delete t[Math.random()<.5?'giant':'mini']}
 function inheritTraits(m,d){
@@ -140,8 +141,10 @@ function inheritTraits(m,d){
     if((m.traits[k]&&Math.random()<.5)||(d.traits[k]&&Math.random()<.5)||Math.random()<(TRAITS[k]||0))t[k]=true;
   // 隱藏組合：父母都係彩虹 → 極光魚；一個白化一個幽靈 → 星光魚
   if(m.traits.rainbow&&d.traits.rainbow&&Math.random()<.25)t.aurora=true;
+  // 星光魚：父母一個白化一個幽靈 STAR_PAIR；得一邊有白化或者幽靈 STAR_ONE；其他情況 STAR_ANY
   const ag=(m.traits.albino&&d.traits.ghost)||(m.traits.ghost&&d.traits.albino);
-  if(ag&&Math.random()<.25)t.starlight=true;
+  const one=m.traits.albino||m.traits.ghost||d.traits.albino||d.traits.ghost;
+  if(Math.random()<(ag?STAR_PAIR:one?STAR_ONE:STAR_ANY))t.starlight=true;
   fixSize(t);return t;
 }
 // ---- 性格：calm 平常、shy 膽細、curious 好奇、social 鍾意埋堆 ----
