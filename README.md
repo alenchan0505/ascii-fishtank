@@ -2,6 +2,8 @@
 
 **English** | [廣東話](#廣東話)
 
+▶ **Play:** https://momocosmd.github.io/ascii-fishtank/
+
 A tiny neon aquarium drawn entirely with ASCII characters. The whole game is one `index.html` file — open it in any browser, phone included.
 
 ## How to play
@@ -94,6 +96,8 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 # 廣東話
 
 [English](#ascii-neon-fish-tank) | **廣東話**
+
+▶ **玩：** https://momocosmd.github.io/ascii-fishtank/
 
 一個用 ASCII 字元畫嘅螢光魚缸小遊戲。成個遊戲就係一個 `index.html`，用瀏覽器打開就玩得，手機都得。
 
