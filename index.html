@@ -52,7 +52,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 // ---- 可以自己改嘅數字（1 tick ≈ 0.08 秒）----
 const HATCH=300, GROW_UP=1500, LIFE=[30000,45000], OLD_AT=0.8,
       HUNGRY=7500, STARVE=18750, FOOD_VALUE=9000, BREED=1/8000, RACE_BREED=1/4000,
-      START=6, START_SHRIMP=2, RACES_AT_ONCE=3,
+      START=0, START_SHRIMP=2, RACES_AT_ONCE=3, EMPTY_WAIT=7500, RESET_ID=2,
       FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_FALL_RANGE=[.5,1.6], FOOD_LAST=1500, WILD_EVERY=3000, WILD_ROOM=.6, MUTATE_BIG=.03,
       SEE=10, CHASE_AT=2500, SHAPE_MUTATE=.06,
       SHRIMP_LIFE=[30000,45000], SHRIMP_BERRY=900, SHRIMP_BREED=1/3000,
@@ -61,6 +61,8 @@ const HATCH=300, GROW_UP=1500, LIFE=[30000,45000], OLD_AT=0.8,
 // 壽命大約 40–60 分鐘、10 分鐘肚餓、25 分鐘餓死（以打開網頁嘅時間計）；一粒飼料頂大約 12 分鐘
 // FOOD_FALL_RANGE：每粒飼料跌落嘅速度係 FOOD_FALL 乘以呢個範圍入面嘅隨機數
 // WILD_ROOM：缸入面少過上限嘅幾多成，先會有野生魚游入嚟（留位畀啲魚自己生仔）
+// EMPTY_WAIT：個缸冇魚幾耐（tick）先有一對野生魚游入嚟，7500 大約 10 分鐘
+// RESET_ID：改呢個數字就會清空所有機嘅魚缸，重新開始
 // SEE：魚望到幾遠嘅飼料；CHASE_AT：肚餓到幾多先會去搵食
 // PEST_CHANCE：每粒沉咗底嘅飼料，每 tick 引嚟害蟲嘅機會
 
@@ -569,16 +571,16 @@ function step(k){
     if(f.chew>0&&Math.random()<.05*k)pop('.',f.head()+f.dir,f.y+.3,'#ffe600');
     if(f.traits.starlight&&!f.dead&&f.stage!=='egg'&&Math.random()<.04*k)pop(Math.random()<.5?'+':'.',f.x+rnd(0,f.vlen()),f.y+rnd(-.5,.8),'#fff');
   }
-  // 野生魚：同一時間最多 RACES_AT_ONCE 個種族；有空位先會有新種族（未見過嘅優先）一對對游入嚟
-  const present=new Set(fishes.filter(f=>!f.dead&&KINDS[f.kind]).map(f=>f.kind));
-  const slot=present.size<RACES_AT_ONCE,unseen=SPECIAL.filter(x=>!st.seen[x]&&!present.has(x));
-  if((wildT+=k)>(slot&&unseen.length?600:WILD_EVERY)){
-    wildT=0;let kind='fish';
-    if(slot&&(unseen.length||Math.random()<.5))kind=unseen.length?unseen[0]:pick(SPECIAL.filter(x=>!present.has(x)));
-    // 只喺缸入面夠空先會有野生魚，唔會塞滿個缸搶走魚仔嘅位
-    const alive=fishes.filter(f=>!f.dead).length,normal=fishes.filter(f=>!f.dead&&f.kind==='fish').length;
-    const room=alive+(KINDS[kind]?2:1)<=TOTAL_MAX*WILD_ROOM&&(KINDS[kind]||normal<MAX_FISH*WILD_ROOM);
-    if(room)spawnWild(kind);
+  // 野生魚：只會喺個缸冇魚（連魚卵都冇）一段時間之後，先有一對普通魚游入嚟
+  const anyFish=fishes.some(f=>!f.dead);
+  st.emptyT=anyFish?0:(st.emptyT||0)+k;
+  if(st.emptyT>EMPTY_WAIT&&fishes.length+2<=TOTAL_MAX){
+    st.emptyT=0;const side=Math.random()<.5;
+    for(const sx of['F','M']){
+      const f=adult(sx);f.genes=[allele(),allele()];f.traits=rollTraits(2);
+      const L=f.vlen();f.x=side?0:Math.max(0,cols-L);f.want=f.dir=side?1:-1;f.vx=f.dir*.1;
+      fishes.push(f);pop('+',f.x,f.y-1,'#fff');
+    }
   }
   for(const s of shrimps.slice()){
     const ev=s.update(k);
@@ -695,7 +697,7 @@ function draw(){
 const FISH_KEYS=['happyT','kind','face','puff','pouch','shape','genes','traits','pers','sex','x','y','ty','dir','want','vx','speed','age','life','hunger','dead','deadT','cause','ph','glide','wag','chew','sparkle'];
 const LS_KEY='ascii-fishtank-v1';
 function snapshot(){
-  return JSON.stringify({v:1,savedAt:Date.now(),st,wildT,hueSeed,clockMode,
+  return JSON.stringify({v:1,resetId:RESET_ID,savedAt:Date.now(),st,wildT,hueSeed,clockMode,
     fishes:fishes.map(f=>Object.fromEntries(FISH_KEYS.map(k=>[k,f[k]]))),
     shrimps:shrimps.map(s=>({x:s.x,dir:s.dir,speed:s.speed,sex:s.sex,genes:s.genes,age:s.age,life:s.life,fed:s.fed,berry:s.berry,brood:s.brood,dead:s.dead,deadT:s.deadT})),pests,
     weeds,jelly});
@@ -703,6 +705,8 @@ function snapshot(){
 function restore(json){
   try{
     const d=JSON.parse(json);if(!d||d.v!==1||!Array.isArray(d.fishes))return false;
+    if([0,12,24].includes(d.clockMode)){clockMode=d.clockMode;showClockMode()}
+    if(d.resetId!==RESET_ID)return false;  // 舊嘅魚缸已經清空咗，由新缸開始
     fishes=d.fishes.map(o=>{const f=new Fish(0,0);Object.assign(f,o);f.trail=[];f.target=null;f.goal=null;
       if(f.life<20000){const r=f.age/f.life;f.life=rnd(...LIFE);f.age=r*f.life;f.hunger*=6}  // 舊版短命魚轉新壽命
       f.x=clamp(+f.x||0,0,Math.max(0,cols-f.vlen()));f.y=clamp(+f.y||2,1,floorY()-1);return f});

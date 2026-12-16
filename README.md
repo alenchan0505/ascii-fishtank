@@ -26,7 +26,9 @@ Egg `o` → fry `-°>` → adult → old (colours fade) → dead `x` (floats to 
 
 A fish gets hungry after about 10 minutes without food (a `?` blinks above it) and starves after about 25. One pellet keeps a fish going for about 12 minutes, so feeding every few minutes is enough. Lifespan is roughly 40–60 minutes of open-page time.
 
-The tank sizes itself to your screen: about 20 creatures on a phone, more on a computer, with up to 3 races at a time.
+The tank starts empty except for two shrimp: add fish yourself with `+ ><>` and breed them. If the tank has no fish at all for about 10 minutes, a wild pair (one male, one female) swims in.
+
+The tank sizes itself to your screen: about 20 creatures on a phone, more on a computer.
 
 ## Genetics
 
@@ -51,7 +53,7 @@ Each trait a parent has is passed on with a 50% chance.
 
 ## Races
 
-Each race only breeds with its own kind. They arrive as a wild pair.
+Each race only breeds with its own kind. Add a pair with `+ ><>`.
 
 | Race | Look | Notes |
 |---|---|---|
@@ -121,7 +123,9 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 
 大約 10 分鐘冇食會肚餓（頭頂閃 `?`），25 分鐘冇食會餓死。一粒飼料頂大約 12 分鐘，隔幾分鐘餵一次就夠。壽命大約 40 至 60 分鐘（以打開咗嘅時間計）。
 
-數量會跟畫面大細自動調：電話大約 20 隻，電腦多啲；同一時間最多 3 個種族。
+個缸一開始只有兩隻蝦，冇魚：你用 `+ ><>` 自己加魚、慢慢繁殖。如果成個缸冇魚大約 10 分鐘，會有一對（一公一乸）野生魚游入嚟。
+
+數量會跟畫面大細自動調：電話大約 20 隻，電腦多啲。
 
 ## 遺傳
 
@@ -146,7 +150,7 @@ At the top of the `<script>` in `index.html` there is a block of numbers you can
 
 ## 種族
 
-每個種族只會同同類生仔，會以一對野生魚嘅形式游入缸。
+每個種族只會同同類生仔。用 `+ ><>` 可以加一對。
 
 | 種族 | 樣 | 特點 |
 |---|---|---|
