@@ -53,13 +53,14 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 const HATCH=300, GROW_UP=1500, LIFE=[30000,45000], OLD_AT=0.8,
       HUNGRY=7500, STARVE=18750, FOOD_VALUE=9000, BREED=1/8000, RACE_BREED=1/4000,
       START=6, START_SHRIMP=2, RACES_AT_ONCE=3,
-      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_FALL_RANGE=[.5,1.6], FOOD_LAST=1500, WILD_EVERY=3000, MUTATE_BIG=.03,
+      FISH_SPEED=[.08,.18], FOOD_FALL=.03, FOOD_FALL_RANGE=[.5,1.6], FOOD_LAST=1500, WILD_EVERY=3000, WILD_ROOM=.6, MUTATE_BIG=.03,
       SEE=10, CHASE_AT=2500, SHAPE_MUTATE=.06,
       SHRIMP_LIFE=[30000,45000], SHRIMP_BERRY=900, SHRIMP_BREED=1/3000,
       MAX_PESTS=5, PEST_CHANCE=1/6000, WELCOME_AFTER=6*3600e3;
 // WELCOME_AFTER：你離開幾耐（毫秒）再返嚟，啲魚會游埋嚟玻璃前面望你
 // 壽命大約 40–60 分鐘、10 分鐘肚餓、25 分鐘餓死（以打開網頁嘅時間計）；一粒飼料頂大約 12 分鐘
 // FOOD_FALL_RANGE：每粒飼料跌落嘅速度係 FOOD_FALL 乘以呢個範圍入面嘅隨機數
+// WILD_ROOM：缸入面少過上限嘅幾多成，先會有野生魚游入嚟（留位畀啲魚自己生仔）
 // SEE：魚望到幾遠嘅飼料；CHASE_AT：肚餓到幾多先會去搵食
 // PEST_CHANCE：每粒沉咗底嘅飼料，每 tick 引嚟害蟲嘅機會
 
@@ -574,7 +575,10 @@ function step(k){
   if((wildT+=k)>(slot&&unseen.length?600:WILD_EVERY)){
     wildT=0;let kind='fish';
     if(slot&&(unseen.length||Math.random()<.5))kind=unseen.length?unseen[0]:pick(SPECIAL.filter(x=>!present.has(x)));
-    spawnWild(kind);
+    // 只喺缸入面夠空先會有野生魚，唔會塞滿個缸搶走魚仔嘅位
+    const alive=fishes.filter(f=>!f.dead).length,normal=fishes.filter(f=>!f.dead&&f.kind==='fish').length;
+    const room=alive+(KINDS[kind]?2:1)<=TOTAL_MAX*WILD_ROOM&&(KINDS[kind]||normal<MAX_FISH*WILD_ROOM);
+    if(room)spawnWild(kind);
   }
   for(const s of shrimps.slice()){
     const ev=s.update(k);
